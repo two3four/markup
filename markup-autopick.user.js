@@ -1,9 +1,10 @@
 ﻿// ==UserScript==
 // @name         Markup Queue Auto-Pick
 // @namespace    markup-autopick
-// @version      4.12
-// @description  Adds a "Mark up" button beside "Google Maps" that opens the Atlas markup editor for the job. Auto-clicks "+" on Markup Queue rows whose Notes contain an https link, only when no open row is already Raheel's. "Get job" in the editor: finds a person's job in progress and sends it to the editor. Refreshes without full page reload and logs every new job it sees.
+// @version      4.13
+// @description  Adds a "Mark up" button beside "Google Maps" that opens the Atlas markup editor for the job. Auto-clicks "+" on Markup Queue rows whose Notes contain an https link, only when no open row is already Raheel's. "Get job" in the editor: finds a person's job in progress and sends it to the editor. On Google Maps opened by the editor: turns Labels off and sends the screenshot back to the editor. Refreshes without full page reload and logs every new job it sees.
 // @match        https://kensgs.azurewebsites.net/*
+// @match        https://www.google.com/maps/*
 // @updateURL    https://two3four.github.io/markup/markup-autopick.user.js
 // @downloadURL  https://two3four.github.io/markup/markup-autopick.user.js
 // @grant        none
@@ -12,6 +13,48 @@
 
 (function () {
   'use strict';
+  // ======== Google Maps opened by the markup editor (link has ?atlas=1) ========
+  // 1) switch the map's Labels off  2) after a screenshot (Win+Shift+S), send it to the editor and close this tab
+  if (/(^|\.)google\./.test(location.hostname)) {
+    if (!/[?&]atlas=1\b/.test(location.search)) return; // other Google Maps pages: do nothing
+    const EDITOR = 'https://two3four.github.io';
+    // labels off (the switch is in the Layers panel; it is in the page even when the panel is closed)
+    const t0 = Date.now();
+    const lab = setInterval(() => {
+      const b = document.querySelector('button[role=checkbox][jsaction*="layerswitcher.intent.labels"]');
+      if (b && b.getAttribute('aria-checked') === 'true') { b.click(); clearInterval(lab); }
+      else if (b || Date.now() - t0 > 30000) clearInterval(lab);
+    }, 400);
+    // the screenshot: the snipping tool takes the focus away; when it comes back, look for a new picture on the clipboard
+    const sig = async blob => { const a = new Uint8Array(await blob.slice(0, 65536).arrayBuffer()); let h = blob.size; for (let i = 0; i < a.length; i += 7) h = (h * 31 + a[i]) >>> 0; return h + ':' + blob.size; };
+    async function clipImage() {
+      for (const it of await navigator.clipboard.read()) { const t = it.types.find(x => x.startsWith('image/')); if (t) return it.getType(t); }
+      return null;
+    }
+    // what is on the clipboard when the map opens (the first time, Chrome asks to allow it once)
+    let before = null, away = false, sent = false;
+    async function baseline() { try { const b = await clipImage(); before = b ? await sig(b) : ''; } catch (e) {} }
+    (async () => { for (let i = 0; i < 40 && !document.hasFocus(); i++) await new Promise(r => setTimeout(r, 250)); await baseline(); })();
+    window.addEventListener('blur', () => { away = true; });
+    window.addEventListener('focus', async () => {
+      if (!away || sent) return; away = false;
+      if (before === null) { await baseline(); return; } // no starting point yet: the next screenshot counts
+      let img = null;
+      for (const wait of [300, 900, 1500]) { // the picture can reach the clipboard a moment after the focus comes back
+        await new Promise(r => setTimeout(r, wait));
+        try { img = await clipImage(); } catch (e) { return; } // clipboard not allowed: Ctrl+V in the editor still works
+        if (img && (await sig(img)) !== before) break;
+        img = null;
+      }
+      if (!img) return;
+      if (!window.opener) { before = await sig(img); return; }
+      sent = true;
+      window.opener.postMessage({ type: 'atlas-shot', blob: img }, EDITOR);
+      try { window.opener.focus(); } catch (e) {}
+      setTimeout(() => window.close(), 300);
+    });
+    return;
+  }
   const START_HASH = location.hash; // "#atlas-fetch=<name>&sig=..." when the markup editor asks for a job
 
   // ---- know when the site is really "live" ----
