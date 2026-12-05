@@ -2187,7 +2187,7 @@ function readJob() {
   let maps = p.get('maps') ? safeMapsLink(p.get('maps')) : null;
   const addr = (p.get('addr') || '').trim() || (maps ? addrFromMaps(maps) : '');
   if (!maps && (addr || name)) maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addr || name);
-  if (!name && !addr) { job = null; $('#jobBar').hidden = true; return; }
+  if (!name && !addr) { job = null; $('#jobBar').hidden = true; document.title = 'Atlas Geo Mapping Markup Editor'; return; }
   const title = name || addr;
   job = { name: title, addr: addr && addr !== title ? addr : '', maps, kind: null };
   setProject();
