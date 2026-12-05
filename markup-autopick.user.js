@@ -1,7 +1,7 @@
 ﻿// ==UserScript==
 // @name         Markup Queue Auto-Pick
 // @namespace    markup-autopick
-// @version      4.7
+// @version      4.8
 // @description  Adds a "Mark up" button beside "Google Maps" that opens the Atlas markup editor for the job. Auto-clicks "+" on Markup Queue rows whose Notes contain an https link, only when no open row is already Raheel's. "Get job" in the editor: finds a person's job in progress and sends it to the editor. Refreshes without full page reload and logs every new job it sees.
 // @match        https://kensgs.azurewebsites.net/*
 // @updateURL    https://two3four.github.io/markup/markup-autopick.user.js
@@ -447,6 +447,39 @@
       });
       mapsBtn.after(b);
     }
+    // the "architecture" icon button (e.g. in a job row): a ✏ beside it opens that job in the editor.
+    // It never clicks the site's own button: the job and address are read from the row (or the page).
+    for (const icon of document.querySelectorAll('i.rzi, i.rz-button-icon-left')) {
+      if (norm(icon.textContent).toLowerCase() !== 'architecture') continue;
+      const siteBtn = icon.closest('button, a, [role="button"]') || icon; if (siteBtn.dataset.atlas) continue;
+      siteBtn.dataset.atlas = '1';
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = '✏';
+      b.title = 'Open this job in the Atlas markup editor';
+      b.style.cssText = 'margin-left:4px;padding:4px 8px;border:0;border-radius:4px;background:#e01b24;color:#fff;font-weight:600;cursor:pointer;vertical-align:middle';
+      b.addEventListener('click', e => {
+        e.preventDefault(); e.stopPropagation();
+        const job = rowInfo(siteBtn.closest('tr')) || jobInfo();
+        openEditor(job, null);
+        addLog('MARK UP: ' + job.name + (job.addr ? '  @ ' + job.addr : '') + '  (✏ beside the architecture button)');
+      });
+      siteBtn.after(b);
+    }
+  }
+  // subject (building name) and address of a table row, using that table's header row
+  function rowInfo(tr) {
+    if (!tr) return null;
+    const table = tr.closest('table'); if (!table) return null;
+    let head = null;
+    for (const r of table.querySelectorAll('tr')) { if (r.querySelector('th') || /subject/i.test(r.textContent)) { head = r; break; } }
+    if (!head || head === tr) return null;
+    const names = [...head.children].map(c => norm(c.textContent));
+    const at = re => names.findIndex(t => re.test(t));
+    const cells = tr.children, val = i => (i >= 0 && cells[i] ? norm(cells[i].textContent) : '');
+    const name = val(at(/^subject/i)) || val(at(/^(building|property|project|site)\b/i));
+    if (!name) return null;
+    const addr = val(at(/address|location/i));
+    return { name, addr: addr !== name ? addr : '' };
   }
   addMarkupButtons();
   new MutationObserver(() => { clearTimeout(addMarkupButtons._t); addMarkupButtons._t = setTimeout(addMarkupButtons, 150); })
