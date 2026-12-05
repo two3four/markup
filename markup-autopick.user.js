@@ -1,7 +1,7 @@
 ﻿// ==UserScript==
 // @name         Markup Queue Auto-Pick
 // @namespace    markup-autopick
-// @version      4.5
+// @version      4.6
 // @description  Adds a "Mark up" button beside "Google Maps" that opens the Atlas markup editor for the job. Auto-clicks "+" on Markup Queue rows whose Notes contain an https link, only when no open row is already Raheel's. "Get job" in the editor: finds a person's job in progress and sends it to the editor. Refreshes without full page reload and logs every new job it sees.
 // @match        https://kensgs.azurewebsites.net/*
 // @updateURL    https://two3four.github.io/markup/markup-autopick.user.js
@@ -38,8 +38,9 @@
   const EDITOR_URL = 'https://two3four.github.io/markup/';
   const isMaps = u => /^https:\/\/(www\.google\.[a-z.]+\/maps|maps\.google\.|maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(String(u || ''));
   let grab = null; // { job, until } while a Mark up click waits for the site to open Google Maps
-  function openEditor(job, maps) {
-    const url = EDITOR_URL + '#job=' + encodeURIComponent(job || 'Job') + (maps ? '&maps=' + encodeURIComponent(maps) : '');
+  function openEditor(job, maps, addr) {
+    if (job && typeof job === 'object') { addr = job.addr; job = job.name; }
+    const url = EDITOR_URL + '#job=' + encodeURIComponent(job || 'Job') + (maps ? '&maps=' + encodeURIComponent(maps) : '') + (addr ? '&addr=' + encodeURIComponent(addr) : '');
     return origOpen.call(window, url, 'atlas-markup-editor'); // one editor tab, reused for every job
   }
   const origOpen = window.open;
@@ -202,7 +203,7 @@
     for (const tr of table.querySelectorAll('tr')) {
       const cells = [...tr.children].map(c => norm(c.textContent));
       const idx = re => cells.findIndex(t => re.test(t));
-      const col = { notes: idx(/^notes$/i), person: idx(/markup\s*per/i), created: idx(/^created/i), subject: idx(/^subject/i), done: idx(/^completed$/i), doneAt: idx(/markup\s*complete/i), header: tr };
+      const col = { notes: idx(/^notes$/i), person: idx(/markup\s*per/i), created: idx(/^created/i), subject: idx(/^subject/i), addr: idx(/address|location/i), done: idx(/^completed$/i), doneAt: idx(/markup\s*complete/i), header: tr };
       if (col.notes >= 0 && col.person >= 0) return col;
     }
     return null;
@@ -288,7 +289,7 @@
     const cell = cellFor(pending.key);
     const who = cell ? norm(cell.textContent) : '';
     if (who.toLowerCase().includes(MY_NAME)) {
-      localStorage.setItem('map_job', pending.key.split(' | ').slice(1).join(' | '));
+      localStorage.setItem('map_job', pending.key.split(' | ').slice(1).join(' | ')); localStorage.setItem('map_addr', pending.addr || '');
       addLog('CONFIRMED: ' + pending.key + '  (after ' + pending.tries + ' click' + (pending.tries > 1 ? 's' : '') + ')');
       pending = null; return status('GOT IT ✔');
     }
@@ -371,7 +372,7 @@
         if (plusHere) nPlus++;
         if (LINK_RE.test(notes)) {
           nLink++;
-          if (plusHere) candidates.push({ plus: plusHere, key });
+          if (plusHere) candidates.push({ plus: plusHere, key, addr: col.addr >= 0 && col.addr !== col.subject && cells[col.addr] ? norm(cells[col.addr].textContent) : "" });
         }
       }
     }
@@ -389,7 +390,7 @@
     if (candidates.length) {
       const c = PICK === 'oldest' ? candidates[candidates.length - 1] : candidates[0];
       realClick(c.plus);
-      pending = { key: c.key, tries: 1, at: Date.now(), start: Date.now() };
+      pending = { key: c.key, addr: c.addr, tries: 1, at: Date.now(), start: Date.now() };
       addLog('PICKED: ' + c.key + '  clicked <' + c.plus.tagName.toLowerCase() + ' class="' + (c.plus.getAttribute('class') || '') + '">');
       status('PICKED — checking…');
       setTimeout(scan, FIRST_RETRY_MS + 20);
@@ -406,16 +407,23 @@
   }, 500);
 
   // ---- the "✏ Mark up" button beside the site's "Google Maps" button ----
-  function jobName() {
-    // the job's subject: from a field on this page if there is one, else the job auto-pick last got
-    for (const el of document.querySelectorAll('label, span, div, th, td')) {
-      if (/^subject:?$/i.test(norm(el.textContent))) {
+  function pageField(re) {
+    for (const el of document.querySelectorAll('label, span, div, th, td, dt')) {
+      if (re.test(norm(el.textContent))) {
         const box = el.parentElement && el.parentElement.querySelector('input, textarea');
         if (box && norm(box.value)) return norm(box.value);
         const next = el.nextElementSibling; if (next && norm(next.textContent)) return norm(next.textContent);
       }
     }
-    return localStorage.getItem('map_job') || 'Job';
+    return '';
+  }
+  // the job's subject (building name) and address: from fields on this page if there are any, else what auto-pick last got
+  function jobName() { return pageField(/^subject:?$/i) || localStorage.getItem('map_job') || 'Job'; }
+  function jobInfo() {
+    const name = jobName();
+    let addr = pageField(/^(address|location|site address|property address):?$/i);
+    if (!addr || addr === name) addr = name === localStorage.getItem('map_job') ? (localStorage.getItem('map_addr') || '') : '';
+    return { name, addr };
   }
   function addMarkupButtons() {
     for (const t of document.querySelectorAll('.rz-button-text')) {
@@ -428,11 +436,11 @@
       b.style.cssText = 'margin-left:6px;padding:6px 12px;border:0;border-radius:4px;background:#e01b24;color:#fff;font-weight:600;cursor:pointer';
       b.addEventListener('click', e => {
         e.preventDefault(); e.stopPropagation();
-        const job = jobName();
-        if (mapsBtn.tagName === 'A' && isMaps(mapsBtn.href)) { openEditor(job, mapsBtn.href); addLog('MARK UP: ' + job + '  (link)'); return; }
+        const job = jobInfo();
+        if (mapsBtn.tagName === 'A' && isMaps(mapsBtn.href)) { openEditor(job, mapsBtn.href); addLog('MARK UP: ' + job.name + '  (link)'); return; }
         grab = { job, until: Date.now() + 5000 };
         realClick(mapsBtn); // the site works out the Maps link and calls window.open -> caught above
-        addLog('MARK UP: ' + job + '  (asked the site for the Maps link)');
+        addLog('MARK UP: ' + job.name + '  (asked the site for the Maps link)');
         setTimeout(() => { // the site never opened Maps (or opened it another way): open the editor anyway
           if (grab) { grab = null; openEditor(job, null); addLog('MARK UP: no Maps link caught, editor opened without it'); }
         }, 5000);
@@ -473,7 +481,7 @@
         if (col.done >= 0) { const sw = cells[col.done] && cells[col.done].querySelector('input[type="checkbox"], [role="switch"], .rz-switch, .switch'); if (sw && toggleIsOn(sw)) continue; }
         if (col.doneAt >= 0 && cells[col.doneAt] && /\d/.test(norm(cells[col.doneAt].textContent))) continue;
         if (norm(cells[col.person].textContent).toLowerCase().includes(who)) {
-          return { subject: norm(cells[col.subject].textContent), created: col.created >= 0 ? norm(cells[col.created].textContent) : '' };
+          return { subject: norm(cells[col.subject].textContent), addr: col.addr >= 0 && col.addr !== col.subject && cells[col.addr] ? norm(cells[col.addr].textContent) : '', created: col.created >= 0 ? norm(cells[col.created].textContent) : '' };
         }
       }
     }
@@ -483,7 +491,7 @@
     if (!fetchReq || !onQueuePage()) return;
     const j = findJobFor(fetchReq.who);
     if (j && j.subject) {
-      tellEditor({ type: 'atlas-job', who: fetchReq.who, job: j.subject, addr: j.subject });
+      tellEditor({ type: 'atlas-job', who: fetchReq.who, job: j.subject, addr: j.addr || '' });
       addLog('GET JOB: sent "' + j.subject + '" (' + fetchReq.who + ') to the editor');
       status('job sent to the markup editor ✔');
       try { window.opener && window.opener.focus(); } catch (e) {}

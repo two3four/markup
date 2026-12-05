@@ -19,6 +19,16 @@ header .grow{flex:1}
 #jobBar a.maps{background:#1a73e8;color:#fff;text-decoration:none;padding:5px 12px;border-radius:6px;font-weight:600}
 #jobBar a.maps:hover{background:#1765cc}
 #jobBar kbd{background:#0b2740;border:1px solid #3a6f9c;border-radius:4px;padding:0 5px;font:12px Consolas,monospace}
+#jobBar input.addr{background:#0b2740;border:1px solid #3a6f9c;color:#fff;border-radius:5px;padding:4px 8px;font:13px "Segoe UI",sans-serif;width:min(340px,40vw)}
+#jobBar .kind{display:inline-flex;border:1px solid #3a6f9c;border-radius:6px;overflow:hidden}
+#jobBar .kind button{background:#0b2740;color:#cfe6ff;border:0;padding:4px 10px;cursor:pointer;font:600 12px "Segoe UI",sans-serif}
+#jobBar .kind button.on{background:#e01b24;color:#fff}
+#askKind{position:fixed;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;z-index:9999}
+#askKind .box{background:#26272d;border:1px solid #3c3d45;border-radius:10px;padding:18px 20px;max-width:420px;box-shadow:0 10px 40px #000a}
+#askKind h3{margin:0 0 6px;font-size:16px}#askKind p{margin:0 0 14px;color:#b8b9c2;font-size:13px;overflow-wrap:anywhere}
+#askKind .row{display:flex;gap:8px;flex-wrap:wrap}
+#askKind button{padding:8px 14px;border-radius:6px;border:1px solid #3c3d45;background:#34353c;color:#fff;cursor:pointer;font:600 13px "Segoe UI",sans-serif}
+#askKind button.main{background:#e01b24;border-color:#e01b24}
 #jobBar .x{margin-left:auto;background:none;border:0;color:#cfe6ff;font-size:18px;cursor:pointer}
 button{background:#33343b;color:inherit;border:1px solid #43444c;border-radius:6px;padding:6px 10px;cursor:pointer;font:inherit}
 button:hover{background:#3e3f48}
@@ -1549,7 +1559,7 @@ window.addEventListener('beforeunload', e => { if (docs.length > 1 || docBusy())
 async function usePastedPicture(blob) {
   const img = await loadImg(URL.createObjectURL(blob));
   const d = new Date(), pad2 = n => String(n).padStart(2, '0');
-  const name = job ? job.file : `pasted-${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}`;
+  const name = job ? job.project : `pasted-${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}`;
   if (job) jobStep(2);
   const busy = state.hasPicture || anns.length || undoStack.length;
   if (!busy) { openPicture(img, name); toast('Pasted picture opened. Ready to mark up.'); return; }
@@ -1642,16 +1652,24 @@ async function exportPNG() {
   if (!state.transparentExport) { o.fillStyle = state.bg; o.fillRect(0, 0, out.width, out.height); }
   o.drawImage(c2d, 0, 0); o.drawImage(cann, 0, 0);
   const att = tc.object; tc.detach(); renderer.render(scene, camera); o.drawImage(cgl, 0, 0); if (att) tc.attach(att);
-  const dir = folders.shot;
-  const name = state.pad > 0 ? `canvas-${state.baseName}.png` : `${state.baseName}-marked.png`; // with a white border it's a canvas
+  let dir = folders.shot, name, sub = null;
+  if (job) {
+    // a job: "Building - Address" (with carports) or "Building - Address_No Cp" (building only), in a folder of that name
+    if (!job.kind) { const k = await askKind(); if (!k) return; job.kind = k; showKind(); }
+    const file = job.project + (job.kind === 'building' ? '_No Cp' : '');
+    name = state.pad > 0 ? `${file} canvas.png` : `${file}.png`; // with a white border it's a canvas
+    if (!dir && window.showDirectoryPicker) { toast('Choose the folder where job folders go (asked once).'); await pickFolder('shot'); dir = folders.shot; }
+    sub = job.project;
+  } else name = state.pad > 0 ? `canvas-${state.baseName}.png` : `${state.baseName}-marked.png`; // with a white border it's a canvas
   if (dir) {
     try {
       if ((await dir.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await dir.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('permission was not given');
+      const target = sub ? await dir.getDirectoryHandle(sub, { create: true }) : dir;
       const blob = await new Promise(r => out.toBlob(r, 'image/png'));
-      const fname = await uniqueName(dir, name);
-      const w = await (await dir.getFileHandle(fname, { create: true })).createWritable();
+      const fname = await uniqueName(target, name);
+      const w = await (await target.getFileHandle(fname, { create: true })).createWritable();
       await w.write(blob); await w.close();
-      toast(`✔ Saved ${fname} to “${dir.name}”`); return;
+      toast(`✔ Saved ${fname} to “${sub ? dir.name + ' › ' + sub : dir.name}”`); return;
     } catch (e) { toast(`Couldn't save to “${dir.name}” (${e.message}). Downloading instead.`); }
   }
   download(out.toDataURL('image/png'), name);
@@ -2147,17 +2165,47 @@ const MAPS_HOSTS = /^(www\.)?google\.[a-z.]+$|^maps\.google\.[a-z.]+$|^maps\.app
 function safeMapsLink(u) {
   try { const x = new URL(u); return x.protocol === 'https:' && MAPS_HOSTS.test(x.hostname) && (x.hostname.includes('goo.gl') || /\/maps/.test(x.pathname) || x.hostname.startsWith('maps.')) ? x.href : null; } catch { return null; }
 }
+// a name that is safe as a file or folder name on Windows
+const safeName = t => String(t || '').replace(/[\\/:*?"<>|#\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 120);
+// the address inside a Google Maps link (…/maps/search/?query=…, ?q=…, or /maps/place/<address>/…)
+function addrFromMaps(u) {
+  try {
+    const x = new URL(u), q = x.searchParams.get('query') || x.searchParams.get('q');
+    if (q && !/^-?\d+(\.\d+)?,\s*-?\d+(\.\d+)?$/.test(q.trim())) return q.trim();
+    const m = x.pathname.match(/\/maps\/place\/([^/]+)/); if (m) return decodeURIComponent(m[1].replace(/\+/g, ' ')).trim();
+  } catch { }
+  return '';
+}
+// project name = "Building - Address", like the team's files
+function setProject() {
+  job.project = safeName(job.addr && job.addr.toLowerCase() !== job.name.toLowerCase() ? job.name + ' - ' + job.addr : job.name) || 'markup';
+  job.file = job.project;
+}
 function readJob() {
   const p = new URLSearchParams(location.hash.slice(1));
-  const name = (p.get('job') || '').trim(), addr = (p.get('addr') || '').trim();
+  const name = (p.get('job') || '').trim();
   let maps = p.get('maps') ? safeMapsLink(p.get('maps')) : null;
-  if (!maps && addr) maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addr);
-  if (!name && !maps) { job = null; $('#jobBar').hidden = true; return; }
-  const title = name || addr || 'Job';
-  job = { name: title, maps, file: title.replace(/[\\/:*?"<>|#]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'markup' };
+  const addr = (p.get('addr') || '').trim() || (maps ? addrFromMaps(maps) : '');
+  if (!maps && (addr || name)) maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addr || name);
+  if (!name && !addr) { job = null; $('#jobBar').hidden = true; return; }
+  const title = name || addr;
+  job = { name: title, addr: addr && addr !== title ? addr : '', maps, kind: null };
+  setProject();
   const bar = $('#jobBar'); bar.textContent = '';
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   bar.append(el('span', '', '📍'), el('span', 'job', title));
+  // the address: filled in when it came with the job, otherwise type or paste it (it goes in the file name)
+  const ad = el('input', 'addr'); ad.placeholder = 'Address (for the file and folder name)'; ad.value = job.addr; ad.title = 'Project name = Building - Address';
+  ad.addEventListener('input', () => { job.addr = ad.value.trim(); setProject(); if (state.hasPicture) { state.baseName = job.project; renderTabs(); } });
+  bar.append(ad);
+  // building only / with carports (asked on the first save if not chosen here)
+  const kd = el('span', 'kind');
+  for (const [k, label] of [['building', 'Building only'], ['carport', 'With carports']]) {
+    const b = el('button', '', label); b.type = 'button'; b.dataset.k = k;
+    b.onclick = () => { job.kind = k; kd.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.k === k)); };
+    kd.append(b);
+  }
+  bar.append(kd);
   if (maps) {
     const a = el('a', 'maps', '1. Open in Google Maps'); a.href = maps; a.target = '_blank'; a.rel = 'noopener';
     a.addEventListener('click', () => jobStep(1)); bar.append(a);
@@ -2167,6 +2215,24 @@ function readJob() {
   const x = el('button', 'x', '×'); x.title = 'Hide this bar'; x.onclick = () => { bar.hidden = true; };
   bar.append(s2, x); bar.hidden = false;
   document.title = title + ' · Atlas Geo Mapping Markup Editor';
+}
+function showKind() { $('#jobBar .kind')?.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.k === job.kind)); }
+// first save of a job: building only, or with carports?
+function askKind() {
+  return new Promise(res => {
+    const w = document.createElement('div'); w.id = 'askKind';
+    const box = document.createElement('div'); box.className = 'box';
+    const h = document.createElement('h3'); h.textContent = 'What does this markup show?';
+    const p = document.createElement('p'); p.textContent = 'Saved in the folder “' + job.project + '”.';
+    const row = document.createElement('div'); row.className = 'row';
+    const done = v => { w.remove(); document.removeEventListener('keydown', key, true); res(v); };
+    const key = e => { if (e.key === 'Escape') { e.stopPropagation(); done(null); } };
+    for (const [k, label, main] of [['building', 'Building only', true], ['carport', 'With carports', false], [null, 'Cancel', false]]) {
+      const b = document.createElement('button'); b.textContent = label; if (main) b.className = 'main'; b.onclick = () => done(k); row.append(b);
+    }
+    box.append(h, p, row); w.append(box); document.body.append(w); document.addEventListener('keydown', key, true);
+    row.querySelector('button').focus();
+  });
 }
 function jobStep(n) { const e = $('#jobBar .step[data-step="' + n + '"]'); if (e) e.classList.add('done'); }
 window.addEventListener('hashchange', readJob);
@@ -2208,7 +2274,7 @@ window.addEventListener('message', e => {
     const p = new URLSearchParams();
     p.set('job', d.job.slice(0, 200));
     if (typeof d.maps === 'string' && safeMapsLink(d.maps)) p.set('maps', d.maps);
-    else if (typeof d.addr === 'string' && d.addr.trim()) p.set('addr', d.addr.slice(0, 200));
+    if (typeof d.addr === 'string' && d.addr.trim() && d.addr.trim() !== d.job.trim()) p.set('addr', d.addr.slice(0, 200));
     location.hash = p.toString();
     try { window.focus(); } catch { }
     toast('Got ' + titleCase(String(d.who || pickerName)) + "'s job: " + d.job.slice(0, 80));
