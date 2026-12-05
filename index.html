@@ -2256,13 +2256,17 @@ async function changePickerName() {
   if (n === null) return;
   const v = n.replace(/\s+/g, ' ').trim().toLowerCase();
   if (v.length < 3) { toast('The name needs at least 3 letters. Not changed.'); return; }
+  const changed = v !== pickerName;
   pickerName = v; showPicker();
+  if (changed && job) { location.hash = ''; readJob(); }
   toast('Name set to ' + titleCase(v) + '. Click 📥 Get job to get their job in progress.');
 }
+let fetchId = '';
 async function getJobFromQueue() {
   // the name travels with a signature made from the code, so the queue page only accepts names set with the code
   const sig = await sha256(pickerName + '|' + CODE_SHA);
-  const w = window.open(QUEUE_URL + '#atlas-fetch=' + encodeURIComponent(pickerName) + '&sig=' + sig, 'kens-markup-queue');
+  fetchId = Math.random().toString(36).slice(2, 10);
+  const w = window.open(QUEUE_URL + '#atlas-fetch=' + encodeURIComponent(pickerName) + '&sig=' + sig + '&rid=' + fetchId, 'kens-markup-queue');
   if (!w) { toast('The browser blocked the Markup Queue window. Allow pop-ups for this site and try again.'); return; }
   toast('Looking for ' + titleCase(pickerName) + "'s job in the Markup Queue… (it opens in another tab)");
 }
@@ -2270,6 +2274,8 @@ async function getJobFromQueue() {
 window.addEventListener('message', e => {
   if (e.origin !== QUEUE_ORIGIN || !e.data || typeof e.data !== 'object') return;
   const d = e.data;
+  // only the answer to the latest Get job, for the name shown now
+  if (/^atlas-/.test(d.type || '') && ((d.rid && d.rid !== fetchId) || (d.who && String(d.who).toLowerCase() !== pickerName))) return;
   if (d.type === 'atlas-job' && typeof d.job === 'string' && d.job.trim()) {
     const p = new URLSearchParams();
     p.set('job', d.job.slice(0, 200));
@@ -2279,6 +2285,7 @@ window.addEventListener('message', e => {
     try { window.focus(); } catch { }
     toast('Got ' + titleCase(String(d.who || pickerName)) + "'s job: " + d.job.slice(0, 80));
   } else if (d.type === 'atlas-nojob') {
+    if (job) { location.hash = ''; readJob(); } // don't leave someone else's job on screen
     toast('No job in progress for ' + titleCase(String(d.who || pickerName)) + ' in the Markup Queue.');
   } else if (d.type === 'atlas-badsig') {
     toast('The Markup Queue did not accept the name. Set it again with the code.');
