@@ -2207,8 +2207,9 @@ function readJob() {
   }
   bar.append(kd);
   if (maps) {
-    const a = el('a', 'maps', '1. Open in Google Maps'); a.href = maps; a.target = '_blank'; a.rel = 'noopener';
-    a.addEventListener('click', () => jobStep(1)); bar.append(a);
+    const a = el('a', 'maps', '1. Open in Google Maps'); a.href = atlasMark(maps); a.target = '_blank'; a.rel = 'opener'; // the map tab sends the screenshot back here
+    a.title = 'Opens satellite view centred on the building, without the pin and name label';
+    a.addEventListener('click', e => { jobStep(1); openCleanMaps(e, a.href); }); bar.append(a);
   }
   const s2 = el('span', 'step'); s2.dataset.step = '2';
   s2.append((maps ? '2. ' : '') + 'Take a screenshot (', el('kbd', '', 'Win+Shift+S'), '), then press ', el('kbd', '', 'Ctrl+V'), ' here');
@@ -2216,6 +2217,52 @@ function readJob() {
   bar.append(s2, x); bar.hidden = false;
   document.title = title + ' · Atlas Geo Mapping Markup Editor';
 }
+// ---- Google Maps without the pin / building label ----
+// A Maps search drops a red pin with the building's name. Instead: find the address's position
+// (OpenStreetMap's free address lookup) and open Maps centred there in satellite view, no search.
+const MAPS_ZOOM = 19;
+// ?atlas=1 tells the Tampermonkey script this map was opened by the editor (labels off, screenshot back)
+const atlasMark = u => { try { const x = new URL(u); if (/(^|\.)google\./.test(x.hostname)) x.searchParams.set('atlas', '1'); return x.href; } catch { return u; } };
+const cleanMapsUrl = (lat, lon) => `https://www.google.com/maps/@${lat},${lon},${MAPS_ZOOM}z/data=!3m1!1e3?atlas=1`;
+function coordsFromMaps(u) {
+  try {
+    const x = new URL(u);
+    const q = (x.searchParams.get('query') || x.searchParams.get('q') || x.searchParams.get('center') || x.searchParams.get('ll') || '').trim();
+    let m = q.match(/^(-?\d{1,3}\.\d+),\s*(-?\d{1,3}\.\d+)$/); if (m) return [m[1], m[2]];
+    m = x.href.match(/!3d(-?\d{1,3}\.\d+)!4d(-?\d{1,3}\.\d+)/); if (m) return [m[1], m[2]]; // the place's own position
+    m = x.pathname.match(/@(-?\d{1,3}\.\d+),(-?\d{1,3}\.\d+)/); if (m) return [m[1], m[2]];
+  } catch { }
+  return null;
+}
+async function geocode(addr) {
+  const key = 'geo:' + addr.toLowerCase();
+  const hit = localStorage.getItem(key); if (hit) return JSON.parse(hit);
+  const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=' + encodeURIComponent(addr), { headers: { 'Accept-Language': 'en' } });
+  if (!r.ok) return null;
+  const j = await r.json(); if (!j[0]) return null;
+  const ll = [(+j[0].lat).toFixed(6), (+j[0].lon).toFixed(6)];
+  localStorage.setItem(key, JSON.stringify(ll));
+  return ll;
+}
+async function openCleanMaps(e, fallback) {
+  const fromLink = coordsFromMaps(fallback);
+  if (fromLink) { e.preventDefault(); window.open(cleanMapsUrl(...fromLink), '_blank'); return; }
+  const addr = job && (job.addr || job.name); if (!addr) return; // keep the normal link
+  e.preventDefault();
+  const w = window.open('about:blank', '_blank'); // open now, or the browser blocks it as a pop-up
+  let url = fallback;
+  try { const ll = await geocode(addr); if (ll) url = cleanMapsUrl(...ll); else toast('Could not find the exact spot for this address; opened a Google Maps search instead.'); }
+  catch { toast('Could not look up the address; opened a Google Maps search instead.'); }
+  if (w && !w.closed) w.location.href = url; else window.open(url, '_blank');
+}
+// the screenshot taken on the map comes back from the map tab (Tampermonkey script), already pasted
+window.addEventListener('message', async e => {
+  if (!/^https:\/\/www\.google\.[a-z.]+$/.test(e.origin) || !e.data || e.data.type !== 'atlas-shot') return;
+  const b = e.data.blob;
+  if (!(b instanceof Blob) || !/^image\//.test(b.type) || b.size > 40e6) return;
+  try { window.focus(); } catch { }
+  await usePastedPicture(b);
+});
 function showKind() { $('#jobBar .kind')?.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.k === job.kind)); }
 // first save of a job: building only, or with carports?
 function askKind() {
