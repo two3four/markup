@@ -1,7 +1,7 @@
 ﻿// ==UserScript==
 // @name         Markup Queue Auto-Pick
 // @namespace    markup-autopick
-// @version      4.6
+// @version      4.7
 // @description  Adds a "Mark up" button beside "Google Maps" that opens the Atlas markup editor for the job. Auto-clicks "+" on Markup Queue rows whose Notes contain an https link, only when no open row is already Raheel's. "Get job" in the editor: finds a person's job in progress and sends it to the editor. Refreshes without full page reload and logs every new job it sees.
 // @match        https://kensgs.azurewebsites.net/*
 // @updateURL    https://two3four.github.io/markup/markup-autopick.user.js
@@ -456,19 +456,24 @@
   // The editor opens this page as  MarkupQueue#atlas-fetch=<name>&sig=<signature made with the code>.
   // Find that person's open job and send its name back to the editor, then close this tab.
   const sha256 = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('');
-  const fetchParams = new URLSearchParams(START_HASH.slice(1));
-  const fetchWho = norm(fetchParams.get('atlas-fetch') || '').toLowerCase();
-  var fetchTab = !!fetchWho;
-  let fetchReq = null; // { who, start }
+  var fetchTab = /[#&]atlas-fetch=/.test(START_HASH);
+  let fetchReq = null; // { who, rid, start }
   function tellEditor(msg) { try { if (window.opener) window.opener.postMessage(msg, EDITOR_ORIGIN); } catch (e) {} }
   function finishFetch() { fetchReq = null; setTimeout(() => { try { if (window.opener) window.close(); } catch (e) {} }, 800); }
-  if (fetchTab) (async () => {
+  async function startFetch(hash) {
+    const fp = new URLSearchParams(String(hash || '').slice(1));
+    const who = norm(fp.get('atlas-fetch') || '').toLowerCase(), rid = fp.get('rid') || '';
+    if (!who) return;
+    fetchTab = true; fetchReq = null;
     try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
-    const ok = fetchWho === MY_NAME || (await sha256(fetchWho + '|' + CODE_SHA)) === (fetchParams.get('sig') || '');
-    if (!ok) { addLog('GET JOB: refused the name "' + fetchWho + '" (not set with the code)'); tellEditor({ type: 'atlas-badsig', who: fetchWho }); finishFetch(); return; }
-    fetchReq = { who: fetchWho, start: Date.now() };
-    addLog('GET JOB: looking for ' + fetchWho + "'s job in progress");
-  })();
+    const ok = who === MY_NAME || (await sha256(who + '|' + CODE_SHA)) === (fp.get('sig') || '');
+    if (!ok) { addLog('GET JOB: refused the name "' + who + '" (not set with the code)'); tellEditor({ type: 'atlas-badsig', who, rid }); finishFetch(); return; }
+    fetchReq = { who, rid, start: Date.now() };
+    addLog('GET JOB: looking for ' + who + "'s job in progress");
+  }
+  if (fetchTab) startFetch(START_HASH);
+  // the editor asks again while this tab is still open (only the link changes, the page doesn't reload)
+  window.addEventListener('hashchange', () => { if (/[#&]atlas-fetch=/.test(location.hash)) startFetch(location.hash); });
   // the open (not completed) row whose Markup Person has this name
   function findJobFor(who) {
     for (const table of document.querySelectorAll('table')) {
@@ -491,7 +496,7 @@
     if (!fetchReq || !onQueuePage()) return;
     const j = findJobFor(fetchReq.who);
     if (j && j.subject) {
-      tellEditor({ type: 'atlas-job', who: fetchReq.who, job: j.subject, addr: j.addr || '' });
+      tellEditor({ type: 'atlas-job', who: fetchReq.who, rid: fetchReq.rid, job: j.subject, addr: j.addr || '' });
       addLog('GET JOB: sent "' + j.subject + '" (' + fetchReq.who + ') to the editor');
       status('job sent to the markup editor ✔');
       try { window.opener && window.opener.focus(); } catch (e) {}
@@ -499,7 +504,7 @@
     }
     // give the table time to load, then say there is none
     if (Date.now() - fetchReq.start > (lastTableAt ? 8000 : 30000)) {
-      tellEditor({ type: 'atlas-nojob', who: fetchReq.who });
+      tellEditor({ type: 'atlas-nojob', who: fetchReq.who, rid: fetchReq.rid });
       addLog('GET JOB: no job in progress for ' + fetchReq.who);
       status('no job in progress for ' + fetchReq.who);
       finishFetch();
