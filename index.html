@@ -1,0 +1,2137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Atlas Geo Mapping Markup Editor</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;background:#1c1d21;color:#e8e8ea;height:100vh;display:flex;flex-direction:column;overflow:hidden;font-size:13px}
+header{display:flex;align-items:center;gap:6px;padding:6px 10px;background:#26272d;border-bottom:1px solid #34353c;flex-wrap:wrap}
+header .brand{font-weight:700;margin-right:10px;font-size:15px}
+header .sep{width:1px;height:24px;background:#3c3d45;margin:0 4px}
+header .grow{flex:1}
+button{background:#33343b;color:inherit;border:1px solid #43444c;border-radius:6px;padding:6px 10px;cursor:pointer;font:inherit}
+button:hover{background:#3e3f48}
+button.on{background:#2f66d0;border-color:#5b8ef2}
+button:disabled{opacity:.35;cursor:default}
+main{flex:1;display:flex;min-height:0}
+#tools{width:66px;background:#26272d;border-right:1px solid #34353c;overflow-y:auto;padding:6px 0;display:flex;flex-direction:column;align-items:center;gap:4px}
+#tools .grp{font-size:9px;color:#8a8b93;text-transform:uppercase;margin-top:8px;letter-spacing:.5px}
+#tools button{width:48px;height:42px;font-size:20px;padding:0}
+#workspace{flex:1;overflow:auto;display:flex;background:#141518}
+#stageWrap{margin:auto;padding:30px}
+#stage{position:relative;box-shadow:0 4px 30px #000a;background:#fff;touch-action:none;cursor:crosshair}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%}
+#cov{pointer-events:none}
+#panel{width:290px;background:#26272d;border-left:1px solid #34353c;overflow-y:auto;padding:14px}
+#panel h2{font-size:15px;margin:0 0 12px}
+#panel h3{font-size:11px;text-transform:uppercase;color:#9a9ba3;margin:16px 0 6px;letter-spacing:.5px}
+.row{display:flex;align-items:center;gap:8px;margin:7px 0}
+.row>span{width:78px;color:#c4c5cc;flex-shrink:0}
+.row input[type=range]{flex:1;min-width:0}
+.row input.num{width:58px}
+input,select{background:#1c1d21;color:inherit;border:1px solid #43444c;border-radius:5px;padding:4px 6px;font:inherit}
+input[type=color]{padding:0;width:40px;height:28px;cursor:pointer}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chips button{padding:5px 8px}
+.swatches{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+.swatches button{height:24px;padding:0;border-radius:4px;border:2px solid transparent}
+.swatches button.on{border-color:#fff;box-shadow:0 0 0 1px #000}
+.stickers{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+.stickers button{font-size:20px;padding:4px 0}
+.big button{width:100%;margin:3px 0;text-align:left}
+.tip{color:#9a9ba3;font-size:12px;line-height:1.5;margin-top:12px}
+.tip kbd{background:#1c1d21;border:1px solid #43444c;border-radius:3px;padding:0 4px;font-size:11px}
+#preview{display:block;background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0 0/16px 16px;border-radius:6px;margin:6px 0;width:100%;height:110px}
+footer{display:flex;gap:16px;align-items:center;padding:4px 12px;background:#26272d;border-top:1px solid #34353c;color:#a9aab2;font-size:12px}
+footer .grow{flex:1}
+footer button{padding:2px 8px}
+.textbox{position:absolute;z-index:5;background:rgba(255,255,255,.15);border:1px dashed #2f66d0;outline:none;padding:0;margin:0;resize:none;overflow:hidden;line-height:1.2;white-space:pre;min-width:60px;field-sizing:content}
+.hbar{display:flex;align-items:center;gap:6px;background:#33343b;border:1px solid #43444c;border-radius:6px;padding:3px 10px;cursor:default}
+.hbar input{width:150px}
+#padVal{min-width:150px;color:#c4c5cc;font-variant-numeric:tabular-nums}
+#docTabs{display:flex;align-items:flex-end;gap:2px;padding:4px 8px 0;background:#1f2025;border-bottom:1px solid #34353c;overflow-x:auto;min-height:32px}
+#docTabs .tab{display:flex;align-items:center;gap:6px;max-width:220px;padding:5px 6px 5px 12px;background:#2a2b31;border:1px solid #34353c;border-bottom:0;border-radius:7px 7px 0 0;color:#b9bac2;cursor:pointer;white-space:nowrap}
+#docTabs .tab .nm{overflow:hidden;text-overflow:ellipsis}
+#docTabs .tab.on{background:#141518;color:#fff;border-color:#4a4b55}
+#docTabs .tab .x{border:0;background:none;padding:0 5px;border-radius:4px;color:#9a9ba3;line-height:18px}
+#docTabs .tab .x:hover{background:#c0392b;color:#fff}
+#docTabs .add{border:0;background:none;font-size:17px;padding:2px 10px;color:#b9bac2}
+#docTabs .add:hover{color:#fff;background:#2a2b31}
+#floatBar{position:absolute;z-index:6;display:flex;gap:3px;padding:4px;background:#26272d;border:1px solid #5b8ef2;border-radius:8px;box-shadow:0 4px 16px #0009;cursor:default;white-space:nowrap}
+#floatBar[hidden]{display:none}
+#floatBar button{padding:4px 7px;font-size:12px}
+#toast{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);background:#2b2c33;border:1px solid #5b8ef2;color:#fff;padding:10px 16px;border-radius:8px;box-shadow:0 6px 24px #000a;transition:opacity .3s;z-index:50;pointer-events:none}
+#nextBadge{background:#2f66d0;color:#fff;border-radius:10px;padding:1px 8px;font-weight:600}
+#keysModal{position:fixed;inset:0;background:#000a;z-index:40;display:flex;align-items:center;justify-content:center}
+#keysModal[hidden]{display:none}
+#keysBox{width:min(620px,94vw);max-height:88vh;display:flex;flex-direction:column;background:#1f2025;border:1px solid #4a4b55;border-radius:12px;box-shadow:0 10px 40px #000c}
+#keysBox .hd{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid #34353c}
+#keysBox .hd b{font-size:16px;flex:1}
+#keysBox .sub{padding:6px 16px 0;color:#9a9ba3;font-size:12px}
+#keysList{overflow:auto;padding:4px 16px 14px}
+#keysList h3{margin:14px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#7fa6f5}
+.krow{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:6px}
+.krow:hover{background:#2a2b31}
+.krow.cap{background:#24365e}
+.krow .kl{flex:1}
+.krow .kk{min-width:150px;text-align:right}
+.krow .none{color:#666}
+.krow button{padding:3px 8px;font-size:12px}
+kbd{display:inline-block;min-width:18px;padding:1px 6px;background:#33343b;border:1px solid #55565f;border-bottom-width:2px;border-radius:5px;font:12px/18px Consolas,monospace;color:#fff;text-align:center}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<header>
+  <span class="brand">🗺️ Atlas Geo Mapping Markup Editor</span>
+  <button data-h="newDoc" title="New markup in a new tab">📄 New</button>
+  <button data-h="openImage" title="Open a photo as the canvas">🖼️ Open image</button>
+  <button data-h="paste" title="Paste a copied picture or screenshot (Ctrl+V)">📋 Paste</button>
+  <button data-h="insertImage" title="Add a picture file on top of the current one">➕ Insert image</button>
+  <button data-h="openProject">📂 Open project</button>
+  <button data-h="saveProject" title="Ctrl+Shift+S">💾 Save project</button>
+  <span class="sep"></span>
+  <button data-h="exportPNG" class="on" title="Save what you see as a PNG picture (Ctrl+S)">⬇️ Save PNG</button>
+  <label class="hbar" title="Drag to add white space around all 4 sides of the picture">⬜ Border <input type="range" id="padRange" min="0" max="1000" step="2" value="0"><span id="padVal">0 px</span></label>
+  <button data-h="folders" title="Choose where saved pictures go">📁 Folders</button>
+  <span class="sep"></span>
+  <button id="undoBtn" data-h="undo" title="Ctrl+Z">↶ Undo</button>
+  <button id="redoBtn" data-h="redo" title="Ctrl+Y">↷ Redo</button>
+  <span class="grow"></span>
+  <button data-h="keys" title="See and change the shortcut keys (?)">⌨️ Shortcuts</button>
+</header>
+<div id="docTabs"></div>
+<div id="keysModal" hidden><div id="keysBox">
+  <div class="hd"><b>⌨️ Shortcut keys</b><button id="keysReset">Reset all</button><button id="keysClose" class="on">Done</button></div>
+  <div class="sub">Click <b>Change</b>, then press the key (or Ctrl/Alt/Shift + key) you want. Saved on this computer.</div>
+  <div id="keysList"></div>
+</div></div>
+<main>
+  <nav id="tools"></nav>
+  <div id="workspace"><div id="stageWrap"><div id="stage">
+    <canvas id="c2d"></canvas><canvas id="cann"></canvas><canvas id="cgl"></canvas><canvas id="cov"></canvas>
+    <div id="floatBar" hidden></div>
+  </div></div></div>
+  <aside id="panel"></aside>
+</main>
+<footer>
+  <span id="toolName"></span>
+  <span id="coords"></span>
+  <span>Next number: <span id="nextBadge">1</span></span>
+  <span class="grow"></span>
+  <span id="sizeInfo"></span>
+  <button data-h="zoomOut">−</button><span id="zoomPct">100%</span><button data-h="zoomIn">+</button><button data-h="zoomFit">Fit</button>
+</footer>
+<input type="file" id="fileImg" accept="image/*" hidden>
+<input type="file" id="fileProj" accept=".json,application/json" hidden>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const TEX = 1024;
+const $ = s => document.querySelector(s);
+const stage = $('#stage'), c2d = $('#c2d'), cgl = $('#cgl'), cov = $('#cov'), panel = $('#panel'), workspace = $('#workspace');
+const ctx = c2d.getContext('2d', { willReadFrequently: true });
+const ov = cov.getContext('2d');
+const cann = $('#cann'), actx = cann.getContext('2d');
+// editable marks (numbers + 2D shapes) live here as data, drawn on their own layer
+let anns = [], selId = null, annSeq = 1, panelBefore = null, multi = new Set();
+const selAnn = () => anns.find(a => a.id === selId) || null;
+// several marks selected at once (drag a box on empty space, Shift+click, Ctrl+A)
+const selList = () => multi.size ? anns.filter(a => multi.has(a.id)) : (selAnn() ? [selAnn()] : []);
+function setSel(ids) { ids = [...ids]; multi = new Set(ids.length > 1 ? ids : []); selId = ids.length === 1 ? ids[0] : null; }
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ---------------------------------------------------------------- state
+const state = {
+  tool: 'number', prevTool: 'marker',
+  color: '#ff1a1a', size: 4, opacity: 1,
+  shape2d: 'rect', shapeFill: false,
+  detTol: 30, detGap: 0, detClean: 2, detStraight: true, detJoin: true, detMin: 0, detMax: 0, detPicky: 1,
+  num: { next: 1, start: 1, step: 1, size: 20, style: 'plain', color: '#8b1020', fg: '#ffffff', font: 'Segoe UI', prefix: '', suffix: '', shadow: false, outline: false },
+  sticker: '⭐', stickerSize: 64,
+  textSize: 36, textFont: 'Segoe UI', textBold: true,
+  kind3d: 'cube', objColor: '#4fc3f7', finish: 'matte',
+  canvasW: 1654, canvasH: 1426, newW: 1654, newH: 1426, docW: 1654, docH: 1426, baseName: 'markup', pad: 0, hasPicture: false, bg: '#ffffff', transparentExport: false, light: 1,
+  zoom: 1,
+};
+const PALETTE = ['#111111', '#ffffff', '#9e9e9e', '#d6d6d6', '#8b1020', '#e01b24', '#f48fb1', '#fb8c00',
+  '#fdd835', '#ffcc80', '#7cb342', '#2e7d32', '#26c6da', '#1e88e5', '#3949ab', '#8e24aa'];
+const STICKERS = ['⭐', '❤️', '😀', '😎', '👍', '🔥', '🌈', '🌸', '🍀', '🎈', '🎉', '🐱', '🐶', '🦋', '🌞', '🌙', '⚡', '💎', '🚀', '📌', '📍', '✔️', '❌', '❓', '❗', '➡️', '⬅️', '⬆️', '⬇️', '💬', '🏠', '🚗', '🌳', '⚠️', '🅿️', '🚩'];
+const TOOLS = [
+  { id: 'edit', icon: '👆', name: 'Edit marks (numbers & boxes)', key: 'm', group: 'Mark up' },
+  { id: 'number', icon: '🔢', name: 'Number stamp', key: 'n' },
+  { id: 'shape', icon: '⬛', name: '2D shapes', key: 'r' },
+  { id: 'detect', icon: '🏠', name: 'Detect building (click a roof)' },
+  { id: 'text', icon: '🔤', name: 'Text', key: 't' },
+  { id: 'sticker', icon: '⭐', name: 'Stickers', key: 's' },
+  { id: 'marker', icon: '🖊️', name: 'Marker', key: 'b', group: 'Brushes' },
+  { id: 'calligraphy', icon: '✒️', name: 'Calligraphy pen', key: 'c' },
+  { id: 'pencil', icon: '✏️', name: 'Pencil', key: 'p' },
+  { id: 'crayon', icon: '🖍️', name: 'Crayon', key: 'y' },
+  { id: 'spray', icon: '💨', name: 'Spray can', key: 'a' },
+  { id: 'eraser', icon: '🧽', name: 'Eraser', key: 'e' },
+  { id: 'fill', icon: '🪣', name: 'Fill', key: 'f' },
+  { id: 'picker', icon: '💧', name: 'Eyedropper', key: 'i' },
+  { id: 'add3d', icon: '🧊', name: '3D shapes', key: 'd', group: '3D' },
+  { id: 'select', icon: '🖐️', name: 'Select & move 3D', key: 'v' },
+  { id: 'view', icon: '🔄', name: 'Rotate view', key: 'o' },
+  { id: 'canvas', icon: '🖼️', name: 'Canvas & lighting', group: 'Canvas' },
+];
+const BRUSHES = ['marker', 'calligraphy', 'pencil', 'crayon', 'spray', 'eraser'];
+const SHAPES = [['rect', '▭ Box'], ['rotrect', '▱ Angled box'], ['polygon', '⬠ Polygon'], ['ellipse', '◯ Ellipse'], ['line', '╱ Line'], ['arrow', '➜ Arrow'], ['triangle', '△ Triangle'], ['star', '☆ Star']];
+
+// ---------------------------------------------------------------- undo
+const undoStack = [], redoStack = [];
+function record(a) { undoStack.push(a); if (undoStack.length > 60) undoStack.shift(); redoStack.length = 0; updateUndoUI(); }
+function undo() { const a = undoStack.pop(); if (!a) return; a.undo(); redoStack.push(a); updateUndoUI(); }
+function redo() { const a = redoStack.pop(); if (!a) return; a.redo(); undoStack.push(a); updateUndoUI(); }
+function updateUndoUI() { $('#undoBtn').disabled = !undoStack.length; $('#redoBtn').disabled = !redoStack.length; }
+
+// ---------------------------------------------------------------- surfaces (2D canvas or a 3D object's texture)
+function makeSurf(c, base, update) { return { ctx: c, base, update, before: null, bbox: null }; }
+const surf2d = makeSurf(ctx, null, () => {});
+function beginEdit(s) { s.before = s.ctx.getImageData(0, 0, s.ctx.canvas.width, s.ctx.canvas.height); s.bbox = null; }
+function growRect(s, x, y, w, h) {
+  const b = s.bbox;
+  if (!b) s.bbox = { x0: x, y0: y, x1: x + w, y1: y + h };
+  else { b.x0 = Math.min(b.x0, x); b.y0 = Math.min(b.y0, y); b.x1 = Math.max(b.x1, x + w); b.y1 = Math.max(b.y1, y + h); }
+}
+function growAll(s) { growRect(s, 0, 0, s.ctx.canvas.width, s.ctx.canvas.height); }
+function cropImageData(img, x, y, w, h) {
+  const out = new ImageData(w, h);
+  for (let r = 0; r < h; r++) { const st = ((y + r) * img.width + x) * 4; out.data.set(img.data.subarray(st, st + w * 4), r * w * 4); }
+  return out;
+}
+function endEdit(s, extra) {
+  const before = s.before, b = s.bbox; s.before = null; s.bbox = null;
+  if (!before) return;
+  const W = s.ctx.canvas.width, H = s.ctx.canvas.height;
+  const x = Math.max(0, Math.floor(b ? b.x0 : 0)), y = Math.max(0, Math.floor(b ? b.y0 : 0));
+  const x2 = Math.min(W, Math.ceil(b ? b.x1 : 0)), y2 = Math.min(H, Math.ceil(b ? b.y1 : 0));
+  if (!b || x2 <= x || y2 <= y) { if (extra) record({ undo: extra.undo, redo: extra.redo }); return; }
+  const bImg = cropImageData(before, x, y, x2 - x, y2 - y);
+  const aImg = s.ctx.getImageData(x, y, x2 - x, y2 - y);
+  record({
+    undo() { s.ctx.putImageData(bImg, x, y); s.update(); extra?.undo(); },
+    redo() { s.ctx.putImageData(aImg, x, y); s.update(); extra?.redo(); },
+  });
+}
+
+// ---------------------------------------------------------------- three.js
+const renderer = new THREE.WebGLRenderer({ canvas: cgl, alpha: true, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setClearColor(0x000000, 0);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 200);
+camera.position.set(0, 0, 14);
+const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8a99, 0.7); scene.add(hemi);
+const dir = new THREE.DirectionalLight(0xffffff, 1.3); dir.position.set(4, 6, 8); scene.add(dir);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+function applyLight() { hemi.intensity = 0.7 * state.light; dir.intensity = 1.3 * state.light; }
+
+const orbit = new OrbitControls(camera, cgl); orbit.enabled = false; orbit.enableDamping = true;
+const tc = new TransformControls(camera, cgl); tc.setSize(0.9); scene.add(tc);
+const objects = []; let selected = null;
+const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
+const snapT = o => ({ p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone() });
+const applyT = (o, t) => { o.position.copy(t.p); o.quaternion.copy(t.q); o.scale.copy(t.s); };
+let tcBefore = null;
+tc.addEventListener('mouseDown', () => { if (tc.object) tcBefore = snapT(tc.object); });
+tc.addEventListener('mouseUp', () => {
+  const o = tc.object; if (!o || !tcBefore) return;
+  const b = tcBefore, a = snapT(o); tcBefore = null;
+  if (a.p.equals(b.p) && a.q.equals(b.q) && a.s.equals(b.s)) return;
+  record({ undo() { applyT(o, b); }, redo() { applyT(o, a); } });
+});
+
+const GEOS = {
+  cube: ['Cube', () => new THREE.BoxGeometry(2, 2, 2)],
+  sphere: ['Sphere', () => new THREE.SphereGeometry(1.25, 64, 40)],
+  cylinder: ['Cylinder', () => new THREE.CylinderGeometry(1.1, 1.1, 2.2, 64)],
+  cone: ['Cone', () => new THREE.ConeGeometry(1.2, 2.2, 64)],
+  pyramid: ['Pyramid', () => new THREE.ConeGeometry(1.4, 2, 4)],
+  torus: ['Donut', () => new THREE.TorusGeometry(1.1, 0.42, 40, 80)],
+  capsule: ['Capsule', () => new THREE.CapsuleGeometry(0.85, 1.2, 20, 40)],
+  slab: ['Slab', () => new THREE.BoxGeometry(3, 2, 0.3)],
+};
+// give every face/cap its own area of the paint texture so marks don't repeat on other faces
+function atlasUVs(geo) {
+  const groups = geo.groups; if (groups.length < 2 || !geo.index) return geo;
+  const n = groups.length, cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols), uv = geo.attributes.uv, idx = geo.index, m = 0.02;
+  groups.forEach((g, i) => {
+    const c = i % cols, r = Math.floor(i / cols), seen = new Set();
+    for (let k = g.start; k < g.start + g.count; k++) {
+      const v = idx.getX(k); if (seen.has(v)) continue; seen.add(v);
+      uv.setXY(v, (c + m + uv.getX(v) * (1 - 2 * m)) / cols, (r + m + uv.getY(v) * (1 - 2 * m)) / rows);
+    }
+  });
+  geo.clearGroups();
+  return geo;
+}
+const FINISH = { matte: [0.9, 0], glossy: [0.2, 0], metal: [0.3, 0.9] };
+function applyFinish(m) { const [r, me] = FINISH[m.userData.finish]; m.material.roughness = r; m.material.metalness = me; }
+function createObject(kind, opts = {}) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = TEX;
+  const cx = cv.getContext('2d', { willReadFrequently: true });
+  const base = opts.baseColor || state.objColor;
+  cx.fillStyle = base; cx.fillRect(0, 0, TEX, TEX);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const mesh = new THREE.Mesh(atlasUVs(GEOS[kind][1]()),new THREE.MeshStandardMaterial({ map: tex }));
+  mesh.userData = { kind, canvas: cv, tex, baseColor: base, finish: opts.finish || state.finish };
+  mesh.userData.surf = makeSurf(cx, () => mesh.userData.baseColor, () => { tex.needsUpdate = true; });
+  if (kind === 'cube' || kind === 'pyramid') mesh.rotation.set(0.45, 0.6, 0);
+  else if (kind === 'cylinder' || kind === 'cone') mesh.rotation.set(0.3, 0, 0);
+  applyFinish(mesh);
+  return mesh;
+}
+function addObject(m) { scene.add(m); objects.push(m); }
+function removeObject(m) { scene.remove(m); const i = objects.indexOf(m); if (i >= 0) objects.splice(i, 1); if (selected === m) select(null); }
+function select(m) {
+  selected = m;
+  if (m && state.tool === 'select') tc.attach(m); else tc.detach();
+  if (state.tool === 'select') renderPanel();
+}
+function placeObject(kind, point) {
+  const m = createObject(kind);
+  if (point) m.position.copy(point); else m.position.set((Math.random() - .5) * 2, (Math.random() - .5) * 1.5, 0);
+  addObject(m);
+  record({ undo() { removeObject(m); }, redo() { addObject(m); } });
+  setTool('select'); select(m);
+}
+
+function raycastAt(cx, cy, list) {
+  const r = cgl.getBoundingClientRect();
+  ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  return raycaster.intersectObjects(list, false)[0];
+}
+function canvasXY(e) {
+  const r = stage.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * state.canvasW / r.width, y: (e.clientY - r.top) * state.canvasH / r.height };
+}
+// texture pixels per canvas pixel at the hit point, so marks keep their on-screen size on 3D objects
+function texScale(e, m, h) {
+  const r = cgl.getBoundingClientRect(), d = 4, canvasDist = d * state.canvasW / r.width;
+  let tot = 0, n = 0;
+  for (const [dx, dy] of [[d, 0], [0, d], [-d, 0], [0, -d]]) {
+    const h2 = raycastAt(e.clientX + dx, e.clientY + dy, [m]);
+    if (h2 && h2.uv) { const td = Math.hypot((h2.uv.x - h.uv.x) * TEX, (h2.uv.y - h.uv.y) * TEX); if (td < TEX * 0.2) { tot += td; n++; } }
+  }
+  return n ? Math.min(30, Math.max(0.3, tot / n / canvasDist)) : 3;
+}
+function hitTest(e, allow3D = true, only = null) {
+  if (allow3D && objects.length) {
+    const h = raycastAt(e.clientX, e.clientY, only ? [only] : objects);
+    if (h && h.uv) return { surf: h.object.userData.surf, x: h.uv.x * TEX, y: (1 - h.uv.y) * TEX, mesh: h.object, h };
+    if (only) return null;
+  }
+  const p = canvasXY(e);
+  return { surf: surf2d, x: p.x, y: p.y, scale: 1, mesh: null };
+}
+function withScale(hit, e) { if (hit && hit.mesh && hit.scale === undefined) hit.scale = texScale(e, hit.mesh, hit.h); return hit; }
+
+// ---------------------------------------------------------------- drawing primitives
+function dab(s, k, x0, y0, x1, y1) {
+  const c = s.ctx, sz = Math.max(1, state.size * k), t = state.tool;
+  c.save();
+  if (t === 'marker' || t === 'eraser' || t === 'pencil') {
+    c.lineCap = c.lineJoin = 'round';
+    if (t === 'eraser') {
+      if (s.base) c.strokeStyle = s.base(); else { c.globalCompositeOperation = 'destination-out'; c.strokeStyle = '#000'; }
+      c.lineWidth = sz;
+    } else if (t === 'pencil') { c.strokeStyle = state.color; c.globalAlpha = state.opacity * 0.9; c.lineWidth = Math.max(1, sz * 0.3); }
+    else { c.strokeStyle = state.color; c.globalAlpha = state.opacity; c.lineWidth = sz; }
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1 + 0.01, y1); c.stroke();
+  } else if (t === 'calligraphy') {
+    c.fillStyle = c.strokeStyle = state.color; c.globalAlpha = state.opacity; c.lineWidth = 1;
+    const a = -Math.PI / 4, dx = Math.cos(a) * sz / 2, dy = Math.sin(a) * sz / 2;
+    c.beginPath(); c.moveTo(x0 - dx, y0 - dy); c.lineTo(x0 + dx, y0 + dy); c.lineTo(x1 + dx, y1 + dy); c.lineTo(x1 - dx, y1 - dy); c.closePath(); c.fill(); c.stroke();
+  } else if (t === 'crayon') {
+    c.fillStyle = state.color;
+    const d = Math.hypot(x1 - x0, y1 - y0), steps = Math.max(1, Math.ceil(d / (sz * 0.25)));
+    for (let i = 0; i <= steps; i++) {
+      const x = x0 + (x1 - x0) * i / steps, y = y0 + (y1 - y0) * i / steps;
+      for (let n = 0; n < sz * 0.9; n++) {
+        const a = Math.random() * Math.PI * 2, r = Math.random() * sz / 2;
+        c.globalAlpha = state.opacity * (0.25 + Math.random() * 0.5);
+        c.fillRect(x + Math.cos(a) * r, y + Math.sin(a) * r, Math.max(1, sz * 0.07), Math.max(1, sz * 0.07));
+      }
+    }
+  } else if (t === 'spray') {
+    c.fillStyle = state.color; c.globalAlpha = state.opacity;
+    const R = sz * 1.5, d = Math.hypot(x1 - x0, y1 - y0), steps = Math.max(1, Math.ceil(d / (R * 0.5)));
+    for (let i = 0; i <= steps; i++) {
+      const x = x0 + (x1 - x0) * i / steps, y = y0 + (y1 - y0) * i / steps;
+      for (let n = 0; n < sz * 1.2; n++) {
+        const a = Math.random() * Math.PI * 2, r = R * Math.sqrt(Math.random());
+        c.fillRect(x + Math.cos(a) * r, y + Math.sin(a) * r, Math.max(1, k), Math.max(1, k));
+      }
+    }
+  }
+  c.restore();
+  const pad = (t === 'spray' ? sz * 1.5 : sz) + 2;
+  growRect(s, Math.min(x0, x1) - pad, Math.min(y0, y1) - pad, Math.abs(x1 - x0) + pad * 2, Math.abs(y1 - y0) + pad * 2);
+  s.update();
+}
+
+function hexToRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+function floodFill(s, x, y, hex) {
+  const c = s.ctx, W = c.canvas.width, H = c.canvas.height;
+  x = Math.floor(x); y = Math.floor(y);
+  if (x < 0 || y < 0 || x >= W || y >= H) return false;
+  const img = c.getImageData(0, 0, W, H), d = img.data, i0 = (y * W + x) * 4;
+  let md = d; // on the flat canvas, boxes and numbers act as borders for the fill
+  if (s === surf2d && anns.length) { const t = document.createElement('canvas'); t.width = W; t.height = H; const tc2 = t.getContext('2d'); tc2.drawImage(c2d, 0, 0); tc2.drawImage(cann, 0, 0); md = tc2.getImageData(0, 0, W, H).data; }
+  const tr = md[i0], tg = md[i0 + 1], tb = md[i0 + 2], ta = md[i0 + 3];
+  const [r, g, b] = hexToRgb(hex), tol = 48;
+  if (Math.abs(tr - r) + Math.abs(tg - g) + Math.abs(tb - b) < 3 && ta === 255) return false;
+  const match = i => Math.abs(md[i] - tr) + Math.abs(md[i + 1] - tg) + Math.abs(md[i + 2] - tb) + Math.abs(md[i + 3] - ta) <= tol;
+  const seen = new Uint8Array(W * H), stack = [y * W + x];
+  while (stack.length) {
+    const p = stack.pop(); if (seen[p]) continue; seen[p] = 1;
+    const i = p * 4; if (!match(i)) continue;
+    d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255;
+    const px = p % W;
+    if (px > 0) stack.push(p - 1); if (px < W - 1) stack.push(p + 1);
+    if (p >= W) stack.push(p - W); if (p < W * H - W) stack.push(p + W);
+  }
+  c.putImageData(img, 0, 0);
+  return true;
+}
+
+// numbers: returns the drawn size so undo knows the area
+function drawNumberAt(c, x, y, n, k, N = state.num) {
+  const S = N.size * k, label = N.prefix + n + N.suffix;
+  c.save(); c.textAlign = 'center'; c.textBaseline = 'middle';
+  let w, h;
+  if (N.style === 'plain') {
+    c.font = `bold ${S}px "${N.font}"`;
+    const tw = c.measureText(label).width;
+    if (N.shadow) { c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = S * 0.1; c.shadowOffsetY = S * 0.04; }
+    if (N.outline) { c.lineWidth = S * 0.14; c.strokeStyle = N.fg; c.lineJoin = 'round'; c.strokeText(label, x, y + S * 0.05); c.shadowColor = 'transparent'; }
+    c.fillStyle = N.color; c.fillText(label, x, y + S * 0.05);
+    w = tw + S * 0.5; h = S * 1.4;
+  } else {
+    const fs = S * 0.58; c.font = `bold ${fs}px "${N.font}"`;
+    const tw = c.measureText(label).width, bw = Math.max(S, tw + S * 0.42), bh = S;
+    const rad = N.style === 'square' ? S * 0.18 : bh / 2;
+    if (N.shadow) { c.shadowColor = 'rgba(0,0,0,.4)'; c.shadowBlur = S * 0.12; c.shadowOffsetY = S * 0.05; }
+    c.beginPath();
+    if (N.style === 'ring') {
+      const lw = S * 0.09; c.roundRect(x - bw / 2 + lw / 2, y - bh / 2 + lw / 2, bw - lw, bh - lw, rad - lw / 2);
+      c.fillStyle = N.fg; c.fill(); c.shadowColor = 'transparent'; c.lineWidth = lw; c.strokeStyle = N.color; c.stroke();
+      c.fillStyle = N.color;
+    } else {
+      c.roundRect(x - bw / 2, y - bh / 2, bw, bh, rad); c.fillStyle = N.color; c.fill(); c.shadowColor = 'transparent';
+      c.fillStyle = N.fg;
+    }
+    c.fillText(label, x, y + S * 0.04);
+    w = bw + S * 0.4; h = bh + S * 0.4;
+  }
+  c.restore();
+  return { w, h };
+}
+function drawSticker(c, x, y, k) {
+  const S = state.stickerSize * k;
+  c.save(); c.font = `${S}px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif`;
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(state.sticker, x, y); c.restore();
+  return { w: S * 1.4, h: S * 1.4 };
+}
+
+function starPts(x0, y0, x1, y1) {
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = Math.abs(x1 - x0) / 2, ry = Math.abs(y1 - y0) / 2, out = [];
+  for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.42 : 1, a = -Math.PI / 2 + i * Math.PI / 5; out.push({ x: cx + Math.cos(a) * rx * r, y: cy + Math.sin(a) * ry * r }); }
+  return out;
+}
+const curStyle = () => ({ color: state.color, size: state.size, opacity: state.opacity, fill: state.shapeFill });
+function shapePath(c, type, x0, y0, x1, y1, st = curStyle()) {
+  const w = x1 - x0, h = y1 - y0;
+  c.beginPath();
+  switch (type) {
+    case 'line': c.moveTo(x0, y0); c.lineTo(x1, y1); break;
+    case 'arrow': {
+      c.moveTo(x0, y0); c.lineTo(x1, y1);
+      const a = Math.atan2(y1 - y0, x1 - x0), L = Math.max(12, st.size * 3.5);
+      c.moveTo(x1 - L * Math.cos(a - 0.45), y1 - L * Math.sin(a - 0.45)); c.lineTo(x1, y1); c.lineTo(x1 - L * Math.cos(a + 0.45), y1 - L * Math.sin(a + 0.45));
+      break;
+    }
+    case 'rect': c.rect(x0, y0, w, h); break;
+    case 'ellipse': c.ellipse(x0 + w / 2, y0 + h / 2, Math.abs(w / 2), Math.abs(h / 2), 0, 0, Math.PI * 2); break;
+    case 'triangle': c.moveTo(x0 + w / 2, y0); c.lineTo(x1, y1); c.lineTo(x0, y1); c.closePath(); break;
+    case 'star': starPts(x0, y0, x1, y1).forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); c.closePath(); break;
+  }
+}
+function styleShape(c, type, st) {
+  c.lineWidth = st.size; c.strokeStyle = c.fillStyle = st.color; c.globalAlpha = st.opacity;
+  const round = ['line', 'arrow', 'ellipse'].includes(type);
+  c.lineCap = round ? 'round' : 'butt'; c.lineJoin = round ? 'round' : 'miter';
+}
+function strokeFill(c, type, st) { if (st.fill && !['line', 'arrow'].includes(type)) c.fill(); c.stroke(); }
+function drawShape(c, type, x0, y0, x1, y1, st = curStyle()) { c.save(); styleShape(c, type, st); shapePath(c, type, x0, y0, x1, y1, st); strokeFill(c, type, st); c.restore(); }
+function drawPoly(c, pts, closed, type = 'polygon', st = curStyle()) {
+  if (!pts.length) return;
+  c.save(); styleShape(c, type, st);
+  c.beginPath(); c.moveTo(pts[0].x, pts[0].y); for (const p of pts.slice(1)) c.lineTo(p.x, p.y);
+  if (closed) { c.closePath(); strokeFill(c, type, st); } else c.stroke();
+  c.restore();
+}
+
+// ---------------------------------------------------------------- editable marks
+const POLY = new Set(['rotrect', 'rect', 'polygon', 'triangle']);
+const snapAnns = () => ({ anns: JSON.parse(JSON.stringify(anns, (k, v) => k === '_b' ? undefined : v)), next: state.num.next });
+function restoreAnns(s) {
+  anns = JSON.parse(JSON.stringify(s.anns)); state.num.next = s.next;
+  renderAnns(); updateNumUI(); if (state.tool === 'edit') renderPanel();
+}
+function commitAnnChange(before) {
+  const after = snapAnns();
+  if (JSON.stringify(before) === JSON.stringify(after)) return;
+  record({ undo() { restoreAnns(before); }, redo() { restoreAnns(after); } });
+}
+function annEdit(fn) { const b = snapAnns(); fn(); renderAnns(); commitAnnChange(b); }
+function addAnn(a) { annEdit(() => { a.id = annSeq++; anns.push(a); }); }
+function addShapeAnn(shape, pts) { addAnn({ type: 'shape', shape, pts: pts.map(p => ({ x: p.x, y: p.y })), ...curStyle() }); }
+function shapeBounds(a) {
+  const xs = a.pts.map(p => p.x), ys = a.pts.map(p => p.y), pad = a.size / 2 + 2;
+  return { x0: Math.min(...xs) - pad, y0: Math.min(...ys) - pad, x1: Math.max(...xs) + pad, y1: Math.max(...ys) + pad };
+}
+function drawAnn(c, a) {
+  if (a.type === 'number') {
+    const { w, h } = drawNumberAt(c, a.x, a.y, a.n, 1, a);
+    a._b = { x0: a.x - w / 2, y0: a.y - h / 2, x1: a.x + w / 2, y1: a.y + h / 2 };
+  } else {
+    if (POLY.has(a.shape)) drawPoly(c, a.pts, true, a.shape, a);
+    else drawShape(c, a.shape, a.pts[0].x, a.pts[0].y, a.pts[1].x, a.pts[1].y, a);
+    a._b = shapeBounds(a);
+  }
+}
+function renderAnns() {
+  actx.clearRect(0, 0, cann.width, cann.height);
+  for (const a of anns) drawAnn(actx, a);
+  if (state.tool === 'edit') drawSelection();
+}
+const HR = () => 6 / state.zoom;
+// ---- small toolbar shown beside the selected box / number
+const floatBar = $('#floatBar');
+floatBar.addEventListener('pointerdown', e => e.stopPropagation());
+floatBar.addEventListener('click', e => { const b = e.target.closest('button'); if (b) ACT[b.dataset.act](null, b.dataset.v); });
+let floatFor = null;
+function placeFloatBar(a) {
+  if (!a || !a._b || (drag && drag.edit && drag.moved)) { floatBar.hidden = true; floatFor = null; return; }
+  const key = a.id === 'multi' ? 'multi:' + a.n : a.id + ':' + (canRotate(a) ? 1 : 0);
+  if (floatFor !== key && a.id === 'multi') {
+    floatBar.innerHTML = `<span style="padding:0 6px;color:#c4c5cc">${a.n} selected</span><button data-act="annMerge" title="Merge them into one box (J)">🔗 Merge</button><button data-act="annDup" title="Copy them (Ctrl+D) – placed beside">⧉ Copy</button><button data-act="annDel" title="Delete all selected (Del)">🗑 Delete ${a.n}</button>`;
+    floatFor = key;
+  } else if (floatFor !== key) {
+    floatBar.innerHTML = `<button data-act="annDup" title="Copy (Ctrl+D) – placed beside this one">⧉ Copy</button>` +
+      (canRotate(a) ? `<button data-act="rotSel" data-v="-15" title="Rotate left 15°">⟲ 15°</button><button data-act="rotSel" data-v="15" title="Rotate right 15°">⟳ 15°</button><button data-act="rotSel" data-v="90" title="Rotate 90°">⟳ 90°</button>` : '') +
+      (a.type === 'shape' && POLY.has(a.shape) ? `<button data-act="annSplit" title="Split: drag a line across the box (X)">✂ Split</button>` : '') +
+      `<button data-act="annDel" title="Delete (Del)">🗑</button>`;
+    floatFor = key;
+  }
+  floatBar.hidden = false;
+  const b = a._b, z = state.zoom, gap = 14, w = floatBar.offsetWidth, h = floatBar.offsetHeight;
+  const sw = state.canvasW * z, sh = state.canvasH * z;
+  let x = b.x1 * z + gap, y = b.y0 * z;
+  if (x + w > sw) x = b.x0 * z - gap - w;           // no room on the right: put it on the left
+  if (x < 0) { x = Math.min(Math.max(0, b.x0 * z), sw - w); y = b.y0 * z - h - gap; } // or above
+  if (y < 0) y = Math.min(b.y1 * z + gap, sh - h);    // or below
+  floatBar.style.left = Math.round(x) + 'px'; floatBar.style.top = Math.round(Math.max(0, y)) + 'px';
+}
+const normRect = (a, b) => ({ x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) });
+function unionBounds(list) {
+  const bs = list.map(a => a._b).filter(Boolean); if (!bs.length) return null;
+  return { x0: Math.min(...bs.map(b => b.x0)), y0: Math.min(...bs.map(b => b.y0)), x1: Math.max(...bs.map(b => b.x1)), y1: Math.max(...bs.map(b => b.y1)) };
+}
+function drawSelection() {
+  clearOv();
+  if (state.tool === 'edit' && (multi.size || drag?.marquee)) { // several marks: a dashed frame around each
+    const p = 4 / state.zoom, list = selList();
+    ov.save(); ov.lineWidth = 1.5 / state.zoom; ov.setLineDash([6 / state.zoom, 4 / state.zoom]); ov.strokeStyle = '#2f66d0';
+    for (const a of list) { const b = a._b; if (b) ov.strokeRect(b.x0 - p, b.y0 - p, b.x1 - b.x0 + 2 * p, b.y1 - b.y0 + 2 * p); }
+    if (drag?.marquee) { // the selection box being dragged
+      const r = normRect(drag.start, drag.cur); ov.setLineDash([]); ov.fillStyle = 'rgba(47,102,208,.12)';
+      ov.fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0); ov.strokeRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+    }
+    ov.restore();
+    placeFloatBar(!drag && list.length > 1 ? { id: 'multi', n: list.length, _b: unionBounds(list) } : null);
+    if (!drag?.marquee && list.length === 1) { setSel([list[0].id]); return drawSelection(); }
+    return;
+  }
+  const a = state.tool === 'edit' && selAnn(); placeFloatBar(a); if (!a || !a._b) return;
+  const b = a._b, p = 4 / state.zoom;
+  ov.save(); ov.lineWidth = 1.5 / state.zoom; ov.setLineDash([6 / state.zoom, 4 / state.zoom]); ov.strokeStyle = '#2f66d0';
+  ov.strokeRect(b.x0 - p, b.y0 - p, b.x1 - b.x0 + 2 * p, b.y1 - b.y0 + 2 * p); ov.setLineDash([]);
+  if (a.type === 'shape') {
+    const r = HR(); ov.fillStyle = '#fff';
+    for (const q of a.pts) { ov.fillRect(q.x - r, q.y - r, 2 * r, 2 * r); ov.strokeRect(q.x - r, q.y - r, 2 * r, 2 * r); }
+    if (isBox(a)) for (let k = 0; k < 4; k++) { // side handles
+      const m = mid(a.pts[k], a.pts[(k + 1) % 4]);
+      ov.beginPath(); ov.arc(m.x, m.y, r * 0.85, 0, Math.PI * 2); ov.fillStyle = '#2f66d0'; ov.fill(); ov.strokeStyle = '#fff'; ov.stroke();
+    }
+    const rh = rotHandle(a);
+    if (rh) { // rotate handle: green dot on a stick
+      ov.beginPath(); ov.moveTo(rh.from.x, rh.from.y); ov.lineTo(rh.x, rh.y); ov.strokeStyle = '#1b9e4b'; ov.lineWidth = 1.5 / state.zoom; ov.stroke();
+      ov.beginPath(); ov.arc(rh.x, rh.y, r * 1.15, 0, Math.PI * 2); ov.fillStyle = '#1b9e4b'; ov.fill(); ov.strokeStyle = '#fff'; ov.stroke();
+      ov.fillStyle = '#fff'; ov.font = `bold ${r * 1.6}px sans-serif`; ov.textAlign = 'center'; ov.textBaseline = 'middle'; ov.fillText('⟳', rh.x, rh.y + r * 0.05);
+    }
+  }
+  ov.restore();
+}
+function segDist(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy;
+  const t = L ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L)) : 0;
+  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+}
+function inPoly(p, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i], b = pts[j];
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+const outline = a => POLY.has(a.shape) ? a.pts : a.shape === 'star' ? starPts(a.pts[0].x, a.pts[0].y, a.pts[1].x, a.pts[1].y) : null;
+function nearShape(a, p, tol) {
+  const lim = a.size / 2 + tol, pts = outline(a);
+  if (pts) return pts.some((q, i) => segDist(p, q, pts[(i + 1) % pts.length]) <= lim);
+  if (a.shape === 'line' || a.shape === 'arrow') return segDist(p, a.pts[0], a.pts[1]) <= lim;
+  const [p0, p1] = a.pts, cx = (p0.x + p1.x) / 2, cy = (p0.y + p1.y) / 2, rx = Math.abs(p1.x - p0.x) / 2 || 1, ry = Math.abs(p1.y - p0.y) / 2 || 1;
+  return Math.abs(Math.hypot((p.x - cx) / rx, (p.y - cy) / ry) - 1) * Math.min(rx, ry) <= lim;
+}
+function insideShape(a, p) {
+  const pts = outline(a); if (pts) return inPoly(p, pts);
+  if (a.shape !== 'ellipse') return false;
+  const [p0, p1] = a.pts, rx = Math.abs(p1.x - p0.x) / 2 || 1, ry = Math.abs(p1.y - p0.y) / 2 || 1;
+  return Math.hypot((p.x - (p0.x + p1.x) / 2) / rx, (p.y - (p0.y + p1.y) / 2) / ry) <= 1;
+}
+function hitAnn(p) {
+  const tol = 6 / state.zoom;
+  for (let i = anns.length - 1; i >= 0; i--) {
+    const a = anns[i], b = a._b;
+    if (a.type === 'number' ? (b && p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1) : nearShape(a, p, tol)) return a;
+  }
+  for (let i = anns.length - 1; i >= 0; i--) if (anns[i].type === 'shape' && insideShape(anns[i], p)) return anns[i];
+  return null;
+}
+// boxes: corners resize with the opposite corner fixed, side handles move one side
+const RECT = new Set(['rect', 'rotrect']);
+const isBox = a => a && a.type === 'shape' && RECT.has(a.shape) && a.pts.length === 4;
+const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+// rotation: boxes, polygons, triangles, lines and arrows turn around their centre
+const canRotate = a => a && a.type === 'shape' && a.shape !== 'ellipse' && a.shape !== 'star';
+const centreOf = pts => ({ x: pts.reduce((s, q) => s + q.x, 0) / pts.length, y: pts.reduce((s, q) => s + q.y, 0) / pts.length });
+function rotHandle(a) {
+  if (!canRotate(a)) return null;
+  const c = centreOf(a.pts), L = 34 / state.zoom;
+  let from;
+  if (isBox(a)) { // stick out from the middle of the top-most side
+    from = [0, 1, 2, 3].map(k => mid(a.pts[k], a.pts[(k + 1) % 4])).reduce((m, q) => q.y < m.y ? q : m);
+  } else { const b = shapeBounds(a); from = { x: (b.x0 + b.x1) / 2, y: b.y0 }; }
+  const dx = from.x - c.x, dy = from.y - c.y, d = Math.hypot(dx, dy);
+  const ux = d > 0.5 ? dx / d : 0, uy = d > 0.5 ? dy / d : -1;
+  return { from, x: from.x + ux * L, y: from.y + uy * L };
+}
+function rotatePts(pts, deg, c = centreOf(pts)) {
+  const t = deg * Math.PI / 180, cs = Math.cos(t), sn = Math.sin(t);
+  return pts.map(q => ({ x: c.x + (q.x - c.x) * cs - (q.y - c.y) * sn, y: c.y + (q.x - c.x) * sn + (q.y - c.y) * cs }));
+}
+function handleAt(p) {
+  const a = selAnn(); if (!a || a.type !== 'shape') return null;
+  const near = q => Math.abs(q.x - p.x) <= HR() * 1.6 && Math.abs(q.y - p.y) <= HR() * 1.6;
+  const rh = rotHandle(a); if (rh && near(rh)) return { kind: 'rotate' };
+  const i = a.pts.findIndex(near); if (i >= 0) return { kind: 'corner', i };
+  if (isBox(a)) for (let k = 0; k < 4; k++) if (near(mid(a.pts[k], a.pts[(k + 1) % 4]))) return { kind: 'edge', k };
+  return null;
+}
+function dragHandle(a, o, h, dx, dy, free, start, snap) {
+  const P = (q, x, y) => ({ x: q.x + x, y: q.y + y });
+  if (h.kind === 'rotate') { // angle swept around the centre; Shift snaps to 15°
+    const c = centreOf(o.pts);
+    let deg = (Math.atan2(start.y + dy - c.y, start.x + dx - c.x) - Math.atan2(start.y - c.y, start.x - c.x)) * 180 / Math.PI;
+    if (snap) deg = Math.round(deg / 15) * 15;
+    a.pts = rotatePts(o.pts, deg, c); return;
+  }
+  if (h.kind === 'edge') {
+    const k = h.k, k2 = (k + 1) % 4, A = o.pts[k], B = o.pts[k2], L = Math.hypot(B.x - A.x, B.y - A.y) || 1;
+    const nx = -(B.y - A.y) / L, ny = (B.x - A.x) / L, d = dx * nx + dy * ny;
+    a.pts[k] = P(A, nx * d, ny * d); a.pts[k2] = P(B, nx * d, ny * d); return;
+  }
+  const i = h.i;
+  if (free || !isBox(o)) { a.pts[i] = P(o.pts[i], dx, dy); return; }
+  // keep it a rectangle (keeps the angle of an angled box): opposite corner stays put
+  const oi = (i + 2) % 4, O = o.pts[oi], C = P(o.pts[i], dx, dy);
+  const unit = (q) => { const L = Math.hypot(q.x - O.x, q.y - O.y) || 1; return { x: (q.x - O.x) / L, y: (q.y - O.y) / L }; };
+  const n1 = (oi + 1) % 4, n2 = (oi + 3) % 4, U = unit(o.pts[n1]), V = unit(o.pts[n2]);
+  const vx = C.x - O.x, vy = C.y - O.y, a1 = vx * U.x + vy * U.y, b1 = vx * V.x + vy * V.y;
+  a.pts[n1] = P(O, U.x * a1, U.y * a1);
+  a.pts[n2] = P(O, V.x * b1, V.y * b1);
+  a.pts[i] = P(O, U.x * a1 + V.x * b1, U.y * a1 + V.y * b1);
+  a.pts[oi] = { x: O.x, y: O.y };
+}
+function rotRectPts(p0, p1, cur) {
+  const vx = p1.x - p0.x, vy = p1.y - p0.y, L = Math.hypot(vx, vy) || 1;
+  const nx = -vy / L, ny = vx / L, d = (cur.x - p0.x) * nx + (cur.y - p0.y) * ny;
+  return [p0, p1, { x: p1.x + nx * d, y: p1.y + ny * d }, { x: p0.x + nx * d, y: p0.y + ny * d }];
+}
+function commitPoly(pts, type) { addShapeAnn(type, pts); }
+
+// ---------------------------------------------------------------- overlay (ghost previews)
+function clearOv() { ov.clearRect(0, 0, cov.width, cov.height); }
+let lastMouse = null;
+function drawGhost(e) {
+  if (state.tool === 'edit') { drawSelection(); return; }
+  clearOv();
+  const t = state.tool, p = e ? canvasXY(e) : lastMouse;
+  if (!p) return;
+  if (pending) { drawPending(p); return; }
+  if (drag || textBox) return;
+  ov.save();
+  if (t === 'number') { ov.globalAlpha = 0.55; drawNumberAt(ov, p.x, p.y, state.num.next, 1); }
+  else if (t === 'sticker') { ov.globalAlpha = 0.55; drawSticker(ov, p.x, p.y, 1); }
+  else if (BRUSHES.includes(t)) {
+    const r = (t === 'spray' ? state.size * 1.5 : t === 'pencil' ? Math.max(1, state.size * 0.3) : state.size) / 2;
+    ov.beginPath(); ov.arc(p.x, p.y, Math.max(1.5, r), 0, Math.PI * 2);
+    ov.lineWidth = 1.5 / state.zoom; ov.strokeStyle = '#000'; ov.stroke();
+    ov.setLineDash([3, 3]); ov.strokeStyle = '#fff'; ov.stroke();
+  }
+  ov.restore();
+}
+function drawPending(cur) {
+  const pts = pending.pts;
+  if (pending.type === 'rotrect') {
+    if (pts.length === 1) drawPoly(ov, [pts[0], cur], false, 'line');
+    else drawPoly(ov, rotRectPts(pts[0], pts[1], cur), true, 'rotrect');
+  } else {
+    drawPoly(ov, [...pts, cur], false, 'polygon');
+    ov.save(); ov.fillStyle = '#2f66d0';
+    ov.beginPath(); ov.arc(pts[0].x, pts[0].y, 6 / state.zoom, 0, Math.PI * 2); ov.fill(); ov.restore();
+  }
+}
+
+// ---------------------------------------------------------------- text tool
+let textBox = null;
+function startText(hit, e) {
+  const ta = document.createElement('textarea'); ta.className = 'textbox';
+  const r = stage.getBoundingClientRect();
+  ta.style.left = (e.clientX - r.left) + 'px'; ta.style.top = (e.clientY - r.top) + 'px';
+  ta.style.font = `${state.textBold ? 'bold ' : ''}${state.textSize * state.zoom}px "${state.textFont}"`;
+  ta.style.color = state.color; ta.rows = 1;
+  stage.appendChild(ta); setTimeout(() => ta.focus(), 0);
+  textBox = { ta, hit };
+  ta.addEventListener('keydown', ev => {
+    ev.stopPropagation();
+    if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); commitText(); }
+    if (ev.key === 'Escape') { const t = textBox; textBox = null; t.ta.remove(); }
+  });
+  ta.addEventListener('input', () => { ta.rows = ta.value.split('\n').length; });
+  ta.addEventListener('blur', () => commitText());
+}
+function commitText() {
+  if (!textBox) return;
+  const { ta, hit } = textBox; textBox = null;
+  const txt = ta.value; ta.remove();
+  if (!txt.trim()) return;
+  const s = hit.surf, fs = state.textSize * hit.scale, c = s.ctx;
+  beginEdit(s); c.save();
+  c.font = `${state.textBold ? 'bold ' : ''}${fs}px "${state.textFont}"`; c.fillStyle = state.color; c.textBaseline = 'top';
+  const lines = txt.split('\n'); let mw = 0;
+  lines.forEach((l, i) => { c.fillText(l, hit.x, hit.y + i * fs * 1.2 + fs * 0.1); mw = Math.max(mw, c.measureText(l).width); });
+  c.restore();
+  growRect(s, hit.x - 4, hit.y - 4, mw + 8, lines.length * fs * 1.2 + fs * 0.4);
+  s.update(); endEdit(s);
+}
+
+// ---------------------------------------------------------------- detect building: click a roof → angled box around it
+let detCache = null; // blurred copy of the picture, rebuilt when the picture changes
+function detPixels() {
+  const W = state.canvasW, H = state.canvasH, src = ctx.getImageData(0, 0, W, H).data;
+  let sig = 0; for (let i = 0; i < src.length; i += 4099) sig = (sig * 31 + src[i]) | 0;
+  if (detCache && detCache.W === W && detCache.H === H && detCache.sig === sig) return detCache;
+  // light 5x5 blur so roof texture, tiles and noise don't stop the spread
+  const N = W * H, a = new Float32Array(N * 3), b = new Float32Array(N * 3), R = 2;
+  for (let i = 0; i < N; i++) { a[i * 3] = src[i * 4]; a[i * 3 + 1] = src[i * 4 + 1]; a[i * 3 + 2] = src[i * 4 + 2]; }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let c = 0; c < 3; c++) {
+    let s = 0, n = 0; for (let k = -R; k <= R; k++) { const xx = x + k; if (xx >= 0 && xx < W) { s += a[(y * W + xx) * 3 + c]; n++; } } b[(y * W + x) * 3 + c] = s / n;
+  }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let c = 0; c < 3; c++) {
+    let s = 0, n = 0; for (let k = -R; k <= R; k++) { const yy = y + k; if (yy >= 0 && yy < H) { s += b[(yy * W + x) * 3 + c]; n++; } } a[(y * W + x) * 3 + c] = s / n;
+  }
+  return detCache = { W, H, sig, px: a };
+}
+function hull(pts) { // convex hull (monotone chain)
+  pts.sort((p, q) => p.x - q.x || p.y - q.y);
+  const cr = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x), lo = [], up = [];
+  for (const p of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+function minAreaRect(h) { // smallest box (any angle) around the hull: one side always lies on a hull edge
+  let best = null;
+  for (let i = 0; i < h.length; i++) {
+    const p = h[i], q = h[(i + 1) % h.length], L = Math.hypot(q.x - p.x, q.y - p.y); if (L < 1e-6) continue;
+    const ux = (q.x - p.x) / L, uy = (q.y - p.y) / L;
+    let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+    for (const r of h) { const u = r.x * ux + r.y * uy, v = -r.x * uy + r.y * ux; a0 = Math.min(a0, u); a1 = Math.max(a1, u); b0 = Math.min(b0, v); b1 = Math.max(b1, v); }
+    const area = (a1 - a0) * (b1 - b0);
+    if (!best || area < best.area) best = { area, ux, uy, a0, a1, b0, b1 };
+  }
+  return best;
+}
+// grow one roof side from a pixel: same colour as where it started, stopping at sharp edges
+function growFace(D, seed, own, rej, limit, tint, k = 1) {
+  const { W, H, px } = D, sx = seed % W, sy = (seed - sx) / W;
+  let m = [0, 0, 0], n = 0;
+  for (let y = sy - 1; y <= sy + 1; y++) for (let x = sx - 1; x <= sx + 1; x++) if (x >= 0 && y >= 0 && x < W && y < H) { const i = (y * W + x) * 3; m[0] += px[i]; m[1] += px[i + 1]; m[2] += px[i + 2]; n++; }
+  m = m.map(v => v / n);
+  const tol2 = (state.detTol * k) ** 2, edge2 = (state.detTol * 0.6 * k) ** 2;
+  const cTol = 0.06 * state.detTol / 30;
+  // tint = the roof's colour ignoring brightness: other roof sides are lighter/darker but the same tint
+  const tinted = i => { if (!tint) return true; const r = px[i * 3], g = px[i * 3 + 1], b = px[i * 3 + 2], t = r + g + b; if (t < 45) return false; return Math.abs(r / t - tint[0]) <= cTol && Math.abs(b / t - tint[1]) <= cTol; };
+  const near = i => { const dr = px[i * 3] - m[0], dg = px[i * 3 + 1] - m[1], db = px[i * 3 + 2] - m[2]; return dr * dr + dg * dg + db * db <= tol2 && tinted(i); };
+  const step = (i, j) => { const dr = px[i * 3] - px[j * 3], dg = px[i * 3 + 1] - px[j * 3 + 1], db = px[i * 3 + 2] - px[j * 3 + 2]; return dr * dr + dg * dg + db * db <= edge2; };
+  if (!D.vis) { D.vis = new Int32Array(W * H); D.gen = 0; }
+  const gen = ++D.gen, vis = D.vis, list = [seed], stack = [seed]; vis[seed] = gen;
+  while (stack.length) {
+    const i = stack.pop(), x = i % W, y = (i - x) / W;
+    const nb = [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, y > 0 ? i - W : -1, y < H - 1 ? i + W : -1];
+    for (const j of nb) if (j >= 0 && vis[j] !== gen && !own[j] && !rej[j] && near(j) && step(i, j)) {
+      vis[j] = gen; list.push(j); stack.push(j);
+      if (list.length > limit) { if (k <= 0.45) for (const z of list) rej[z] = 1; return { leak: true, list }; }
+    }
+  }
+  return { list, mean: m };
+}
+growFace.tintOK = (D, i, tint) => { const p = D.px, r = p[i * 3], g = p[i * 3 + 1], b = p[i * 3 + 2], t = r + g + b, c = 0.06 * state.detTol / 30; return t >= 45 && Math.abs(r / t - tint[0]) <= c && Math.abs(b / t - tint[1]) <= c; };
+// how well the roof found so far fills its box (1 = a perfect rectangle)
+function fillRatio(D, own, area, bb) {
+  const { W } = D, pts = [];
+  for (let y = bb.y0; y <= bb.y1; y++) { let l = -1, r = -1; for (let x = bb.x0; x <= bb.x1; x++) if (own[y * W + x]) { if (l < 0) l = x; r = x; } if (l >= 0) pts.push({ x: l, y }, { x: l, y: y + 1 }, { x: r + 1, y }, { x: r + 1, y: y + 1 }); }
+  const r = minAreaRect(hull(pts)); return r ? area / r.area : 0;
+}
+function detectRoof(p) {
+  const D = detPixels(), { W, H } = D, sx = Math.floor(p.x), sy = Math.floor(p.y);
+  if (sx < 0 || sy < 0 || sx >= W || sy >= H) return { fail: 'Click on a roof inside the picture.' };
+  if (!D.vis) { D.vis = new Int32Array(W * H); D.gen = 0; }
+  const own = new Uint8Array(W * H), rej = new Uint8Array(W * H), maxArea = W * H * 0.3;
+  const first = growFace(D, sy * W + sx, own, rej, maxArea);
+  if (first.leak) return { fail: 'No clear roof edge found — lower "How far it spreads" or click nearer the middle of the roof.' };
+  let area = 0, x0 = sx, x1 = sx, y0 = sy, y1 = sy;
+  const faces = []; // colour of each roof side found; own[] holds which side (1, 2, 3...)
+  const take = (list, mean) => { faces.push(mean); const fi = Math.min(255, faces.length); for (const i of list) { own[i] = fi; const x = i % W, y = (i - x) / W; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } area += list.length; };
+  take(first.list, first.mean);
+  if (area < 25) return { fail: 'That area is too small — raise "How far it spreads" or click the middle of the roof.' };
+  // sloped roofs: the other sides are a different shade. Step across the ridge lines and add
+  // each neighbouring patch, but only while the result still looks like one building
+  if (state.detJoin) {
+    const area0 = area, fm = first.mean, ft = fm[0] + fm[1] + fm[2] || 1, tint = [fm[0] / ft, fm[2] / ft];
+    for (let round = 0; round < 8; round++) {
+      const edge = [];
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = y * W + x; if (own[i] && ((x > 0 && !own[i - 1]) || (x < W - 1 && !own[i + 1]) || (y > 0 && !own[i - W]) || (y < H - 1 && !own[i + W]))) edge.push(i); }
+      const every = Math.max(1, Math.floor(edge.length / 80));
+      let added = false;
+      for (let k = 0; k < edge.length; k += every) {
+        const i = edge[k], x = i % W, y = (i - x) / W;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (const d of [3, 6]) {
+          const qx = x + dx * d, qy = y + dy * d; if (qx < 0 || qy < 0 || qx >= W || qy >= H) continue;
+          const q = qy * W + qx; if (own[q] || rej[q]) continue;
+          if (!growFace.tintOK(D, q, tint)) continue;
+          // spills onto a road of nearly the same colour? try again with a stricter colour match
+          let f; for (const k of [1, 0.7, 0.45]) { f = growFace(D, q, own, rej, Math.max(area0 * 10, area * 3, 800), tint, k); if (!f.leak) break; }
+          if (f.leak || f.list.length < 12) { for (const j of f.list) rej[j] = 1; continue; }
+          // the sides of one sloped roof differ in shade; the same colour just across a line is
+          // usually the next building (or the next house in a row), so leave it out
+          // (a thin ridge line between them = same roof; a real gap = another building)
+          let gap = d; for (let t = 1; t <= d; t++) { const j = (y + dy * t) * W + (x + dx * t); if (D.vis[j] === D.gen) { gap = t - 1; break; } }
+          const nb = faces[own[i] - 1], cd = nb ? Math.hypot(f.mean[0] - nb[0], f.mean[1] - nb[1], f.mean[2] - nb[2]) : 99;
+          if (gap > 2 && cd < 14) { for (const j of f.list) rej[j] = 1; continue; }
+          // try it: keep it only if the roof stays a compact, box-like shape
+          const save = { area, x0, x1, y0, y1 }, before = fillRatio(D, own, area, { x0, x1, y0, y1 });
+          take(f.list, f.mean);
+          const after = fillRatio(D, own, area, { x0, x1, y0, y1 });
+          if (after >= 0.72 || after > before + 0.02) added = true;
+          else { for (const j of f.list) { own[j] = 0; rej[j] = 1; } faces.pop(); ({ area, x0, x1, y0, y1 } = save); }
+        }
+      }
+      if (!added) break;
+    }
+  }
+  return { ...finishRoof(D, own, { x0, x1, y0, y1 }, sx, sy), own, bb: { x0, x1, y0, y1 }, area, seed: { x: sx, y: sy } };
+}
+// tidy the roof shape and fit the box around it
+function finishRoof(D, mask, bb, sx, sy) {
+  const { W } = D, { x0, x1, y0, y1 } = bb;
+  // cut thin leaks (roads, fences) touching the roof: shrink, keep the part that was clicked, grow back
+  // how thick a connection must be to stay: grows with the size of the roof (paths and yards joining
+  // two buildings are much narrower than a building)
+  const pre = []; for (let y = y0; y <= y1; y++) { let l = -1, r = -1; for (let x = x0; x <= x1; x++) if (mask[y * W + x]) { if (l < 0) l = x; r = x; } if (l >= 0) pre.push({ x: l, y }, { x: r + 1, y: y + 1 }, { x: l, y: y + 1 }, { x: r + 1, y }); }
+  const mr = pre.length > 2 ? minAreaRect(hull(pre)) : null, short = mr ? Math.min(mr.a1 - mr.a0, mr.b1 - mr.b0) : 0;
+  const R = state.detClean > 0 ? Math.min(25, Math.max(state.detClean, Math.round(short * 0.06))) : 0, C = 2, M = Math.max(R, C), bw = x1 - x0 + 1 + 2 * M + 2, bh = y1 - y0 + 1 + 2 * M + 2, ox = x0 - M - 1, oy = y0 - M - 1;
+  let b = new Uint8Array(bw * bh);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (mask[y * W + x]) b[(y - oy) * bw + (x - ox)] = 1;
+  const morph = (src, keep) => { const o = new Uint8Array(bw * bh); for (let y = 1; y < bh - 1; y++) for (let x = 1; x < bw - 1; x++) { const i = y * bw + x, s = src[i] + src[i - 1] + src[i + 1] + src[i - bw] + src[i + bw]; o[i] = keep ? (s === 5 ? 1 : 0) : (s > 0 ? 1 : 0); } return o; };
+  // first close the thin ridge lines between the sides of a sloped roof, so the sides stay joined
+  let c = b; for (let k = 0; k < C; k++) c = morph(c, false); for (let k = 0; k < C; k++) c = morph(c, true);
+  for (let i = 0; i < b.length; i++) b[i] |= c[i];
+  let e = b; for (let k = 0; k < R; k++) e = morph(e, true);
+  let si = (sy - oy) * bw + (sx - ox);
+  if (R > 0 && !e[si]) { // the click was near the edge: use the nearest part that is left
+    let best = Infinity; const cx = sx - ox, cy = sy - oy;
+    for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) if (e[y * bw + x]) { const d = (x - cx) ** 2 + (y - cy) ** 2; if (d < best) { best = d; si = y * bw + x; } }
+  }
+  if (R > 0 && e[si]) {
+    const keep = new Uint8Array(bw * bh), st = [si]; keep[si] = 1;
+    while (st.length) { const i = st.pop(); for (const j of [i - 1, i + 1, i - bw, i + bw]) if (e[j] && !keep[j]) { keep[j] = 1; st.push(j); } }
+    let d = keep; for (let k = 0; k < R; k++) d = morph(d, false);
+    for (let i = 0; i < d.length; i++) d[i] &= b[i];
+    b = d;
+  }
+  // outline points → smallest angled box around them
+  const pts = [];
+  for (let y = 0; y < bh; y++) {
+    let l = -1, r = -1; for (let x = 0; x < bw; x++) if (b[y * bw + x]) { if (l < 0) l = x; r = x; }
+    if (l >= 0) { const Y = y + oy; pts.push({ x: l + ox, y: Y }, { x: l + ox, y: Y + 1 }, { x: r + ox + 1, y: Y }, { x: r + ox + 1, y: Y + 1 }); }
+  }
+  const h = hull(pts);
+  let box = minAreaRect(h);
+  // nearly straight? make it exactly straight
+  const ang = Math.atan2(box.uy, box.ux) * 180 / Math.PI, off = ((ang % 90) + 90) % 90;
+  if (state.detStraight && (off < 6 || off > 84)) {
+    let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+    for (const q of h) { a0 = Math.min(a0, q.x); a1 = Math.max(a1, q.x); b0 = Math.min(b0, q.y); b1 = Math.max(b1, q.y); }
+    box = { ux: 1, uy: 0, a0, a1, b0, b1 };
+  }
+  // push the box line outward so it sits just outside the roof edge
+  const g = state.detGap + state.size / 2, { ux, uy } = box;
+  const a0 = box.a0 - g, a1 = box.a1 + g, b0 = box.b0 - g, b1 = box.b1 + g;
+  const P = (u, v) => ({ x: u * ux - v * uy, y: u * uy + v * ux });
+  return { pts: [P(a0, b0), P(a1, b0), P(a1, b1), P(a0, b1)], hull: h };
+}
+let lastDet = null; // the last detected roof, so Shift+click can add a missed side to it
+function runDetect(p, add) {
+  if (!state.hasPicture) { toast('Open or paste an aerial picture first.'); return; }
+  const D = detPixels(), { W, H } = D;
+  let r;
+  if (add && lastDet && lastDet.own.length === W * H && anns.some(a => a.id === lastDet.id)) {
+    const sx = Math.floor(p.x), sy = Math.floor(p.y), i = sy * W + sx;
+    if (sx < 0 || sy < 0 || sx >= W || sy >= H) return;
+    if (lastDet.own[i]) { toast('That part is already inside the box.'); return; }
+    let f; const rej = new Uint8Array(W * H);
+    for (const k of [1, 0.7, 0.45, 0.3]) { f = growFace(D, i, lastDet.own, rej, Math.max(lastDet.area * 3, 800), null, k); if (!f.leak) break; }
+    if (f.leak) { toast('Could not find the edge of that part — fix the box by dragging its side dot (Edit marks).'); return; }
+    const bb = lastDet.bb;
+    for (const j of f.list) { lastDet.own[j] = 1; const x = j % W, y = (j - x) / W; bb.x0 = Math.min(bb.x0, x); bb.x1 = Math.max(bb.x1, x); bb.y0 = Math.min(bb.y0, y); bb.y1 = Math.max(bb.y1, y); }
+    lastDet.area += f.list.length;
+    r = finishRoof(D, lastDet.own, bb, lastDet.seed.x, lastDet.seed.y);
+    const a = anns.find(a => a.id === lastDet.id);
+    annEdit(() => {
+      a.pts = r.pts.map(q => ({ x: q.x, y: q.y }));
+    });
+  } else {
+    r = detectRoof(p);
+    if (r.fail) { toast(r.fail); return; }
+    const box = { type: 'shape', shape: 'rotrect', pts: r.pts.map(q => ({ x: q.x, y: q.y })), ...curStyle() };
+    annEdit(() => { box.id = annSeq++; anns.push(box); });
+    lastDet = { id: box.id, own: r.own, bb: r.bb, area: r.area, seed: r.seed };
+  }
+  // briefly show what it found
+  clearOv(); ov.save(); ov.setTransform(cov.width / state.canvasW, 0, 0, cov.height / state.canvasH, 0, 0);
+  ov.beginPath(); r.hull.forEach((q, i) => i ? ov.lineTo(q.x, q.y) : ov.moveTo(q.x, q.y)); ov.closePath();
+  ov.fillStyle = '#33c3ff44'; ov.fill(); ov.restore();
+  clearTimeout(runDetect.t); runDetect.t = setTimeout(() => { if (state.tool === 'detect') clearOv(); }, 700);
+}
+
+// ---- find all roofs: split the picture into same-colour patches, keep the roof-like ones,
+// then box each one the same way as a click would. The user cleans up afterwards.
+const TINY_PART = 0.35;
+function roofSizes(W, H) {
+  return { min: state.detMin || Math.max(10, Math.round(Math.min(W, H) * 0.04)), max: state.detMax || Math.round(Math.max(W, H) * 0.35) };
+}
+function findAllRoofs() {
+  if (!state.hasPicture) { toast('Open or paste an aerial picture first.'); return; }
+  const D = detPixels(), { W, H, px } = D, N = W * H, { min, max } = roofSizes(W, H);
+  const minA = min * min, maxA = max * max, tol2 = state.detTol ** 2, edge2 = (state.detTol * 0.6) ** 2;
+  // 1. cut the picture into patches of one colour
+  const label = new Int32Array(N), patches = [], stack = [];
+  const step = Math.max(2, Math.floor(min / 3));
+  for (let gy = Math.floor(step / 2); gy < H; gy += step) for (let gx = Math.floor(step / 2); gx < W; gx += step) {
+    const s = gy * W + gx; if (label[s]) continue;
+    const id = patches.length + 1, m = [px[s * 3], px[s * 3 + 1], px[s * 3 + 2]];
+    let area = 0, sr = 0, sg = 0, sb = 0, x0 = gx, x1 = gx, y0 = gy, y1 = gy;
+    label[s] = id; stack.push(s);
+    while (stack.length) {
+      const i = stack.pop(), x = i % W, y = (i - x) / W; area++;
+      sr += px[i * 3]; sg += px[i * 3 + 1]; sb += px[i * 3 + 2];
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, y > 0 ? i - W : -1, y < H - 1 ? i + W : -1]) {
+        if (j < 0 || label[j]) continue;
+        const r = px[j * 3], g = px[j * 3 + 1], b = px[j * 3 + 2];
+        const dm = (r - m[0]) ** 2 + (g - m[1]) ** 2 + (b - m[2]) ** 2, ds = (r - px[i * 3]) ** 2 + (g - px[i * 3 + 1]) ** 2 + (b - px[i * 3 + 2]) ** 2;
+        if (dm <= tol2 && ds <= edge2) { label[j] = id; stack.push(j); }
+      }
+    }
+    patches.push({ id, seed: s, area, r: sr / area, g: sg / area, b: sb / area, x0, x1, y0, y1 });
+  }
+  // 2. roof-like patches: right size, not green (trees, grass), not dark (shadows), not a long strip (roads)
+  const cand = patches.filter(p => {
+    if (p.area < minA * 0.25 || p.area > maxA) return false;
+    if (p.x0 === 0 || p.y0 === 0 || p.x1 === W - 1 || p.y1 === H - 1) return false;   // cut off at the picture edge
+    if (p.g > p.r + 6 && p.g > p.b + 6) return false;
+    if (p.r + p.g + p.b < 110) return false;
+    const w = p.x1 - p.x0 + 1, h = p.y1 - p.y0 + 1;
+    if (Math.min(w, h) < min * 0.4) return false;
+    return p.area / (w * h) > 0.3;
+  }).sort((a, b) => b.area - a.area);
+  // 3. box each candidate like a click would; skip places already boxed
+  const covered = new Uint8Array(N), found = [], raw = ctx.getImageData(0, 0, W, H).data, dbg = [];
+  const already = q => anns.some(a => a.type === 'shape' && POLY.has(a.shape) && inPoly(q, a.pts)) || found.some(f => inPoly(q, f.pts));
+  for (const p of cand) {
+    // a point well inside the patch (closest patch pixel to its middle)
+    let s = p.seed, best = Infinity; const cx = (p.x0 + p.x1) / 2, cy = (p.y0 + p.y1) / 2;
+    for (let y = p.y0; y <= p.y1; y += 2) for (let x = p.x0; x <= p.x1; x += 2) { const i = y * W + x; if (label[i] === p.id) { const d = (x - cx) ** 2 + (y - cy) ** 2; if (d < best) { best = d; s = i; } } }
+    const sx = s % W, sy = (s - sx) / W;
+    if (covered[s] || already({ x: sx + 0.5, y: sy + 0.5 })) continue;
+    const r = detectRoof({ x: sx + 0.5, y: sy + 0.5 });
+    if (r.fail) continue;
+    const rect = minAreaRect(r.hull); if (!rect) continue;
+    const rw = rect.a1 - rect.a0, rh = rect.b1 - rect.b0;
+    // what does it look like? roofs: straight-sided, solid, smooth, not green, not too dark
+    const hullA = polyArea(r.hull), conv = hullA / rect.area, solid = r.area / hullA;
+    let tex = 0, n = 0, cr = 0, cg = 0, cb = 0;
+    for (let y = r.bb.y0; y <= r.bb.y1; y++) for (let x = r.bb.x0; x < r.bb.x1; x++) {
+      const i = y * W + x; if (!r.own[i] || !r.own[i + 1]) continue;
+      const a = i * 4, b = a + 4; tex += Math.abs(raw[a] - raw[b]) + Math.abs(raw[a + 1] - raw[b + 1]) + Math.abs(raw[a + 2] - raw[b + 2]);
+      cr += raw[a]; cg += raw[a + 1]; cb += raw[a + 2]; n++;
+    }
+    tex /= Math.max(1, n) * 3; cr /= n || 1; cg /= n || 1; cb /= n || 1;
+    // how much of the outline runs along the box sides (roofs: most of it; round blobs: little)
+    let edgeN = 0, onSide = 0; const tolS = Math.max(2, 0.05 * Math.min(rw, rh));
+    for (let y = r.bb.y0; y <= r.bb.y1; y++) for (let x = r.bb.x0; x <= r.bb.x1; x++) {
+      const i = y * W + x; if (!r.own[i]) continue;
+      if (x > 0 && r.own[i - 1] && x < W - 1 && r.own[i + 1] && y > 0 && r.own[i - W] && y < H - 1 && r.own[i + W]) continue;
+      const px2 = x + 0.5, py2 = y + 0.5, u = px2 * rect.ux + py2 * rect.uy, v = -px2 * rect.uy + py2 * rect.ux;
+      edgeN++; if (Math.min(Math.abs(u - rect.a0), Math.abs(u - rect.a1), Math.abs(v - rect.b0), Math.abs(v - rect.b1)) <= tolS) onSide++;
+    }
+    const sideFit = onSide / Math.max(1, edgeN);
+    // small finds are often dirt, pads or bushes: they must be clearly box-shaped
+    const tiny = Math.min(rw, rh) < min * 1.5, convMin = (tiny ? 0.81 : 0.78) + 0.02 * state.detPicky;   // cut-offs learned from the team's markups
+    const why = Math.min(rw, rh) < min ? 'small' : Math.max(rw, rh) > max ? 'big' : Math.max(rw, rh) / Math.max(1, Math.min(rw, rh)) > 7 ? 'strip'
+      : ((r.bb.x0 <= 0 || r.bb.y0 <= 0 || r.bb.x1 >= W - 1 || r.bb.y1 >= H - 1) && Math.max(rw, rh) > 3 * Math.min(rw, rh)) ? 'edge' : solid > 1.25 ? 'spill' : sideFit < (tiny ? 0.25 : 0.1) ? 'blob' : conv < convMin ? 'notStraight' : solid < 0.625 + 0.025 * state.detPicky ? 'notSolid' : tex > 10 - state.detPicky ? 'rough' : ((cg > cr + 4 && cg > cb + 4) || (cg > cb + 30 && cg > cr - 8)) ? 'green' : cr + cg + cb < 180 ? 'dark' : (cr > cb + 25 && tex > 5.5) ? 'ground' : '';   // brown and grainy = dirt (tan roofs are smooth)
+    dbg.push({ x: Math.round(sx), y: Math.round(sy), rw: Math.round(rw), rh: Math.round(rh), conv: +conv.toFixed(2), solid: +solid.toFixed(2), tex: +tex.toFixed(1), side: +sideFit.toFixed(2), ang: Math.round(((Math.atan2(rect.uy, rect.ux) * 180 / Math.PI) % 90 + 90) % 90), rgb: [cr, cg, cb].map(Math.round).join(','), why });
+    if (why) continue;
+    for (let i = 0; i < N; i++) if (r.own[i]) covered[i] = 1;
+    r.col = [cr, cg, cb]; found.push(r);
+  }
+  // 4. sides of one roof boxed separately (they touch along the ridge) → join them into one box
+  if (found.length > 1) {
+    const lab = new Int32Array(N), parent = found.map((_, k) => k), root = k => parent[k] === k ? k : (parent[k] = root(parent[k]));
+    found.forEach((r, k) => { for (let y = r.bb.y0; y <= r.bb.y1; y++) for (let x = r.bb.x0; x <= r.bb.x1; x++) { const i = y * W + x; if (r.own[i] && !lab[i]) lab[i] = k + 1; } });
+    const R2 = 2, tried = new Set();
+    found.forEach((r, k) => {
+      for (let y = r.bb.y0; y <= r.bb.y1; y++) for (let x = r.bb.x0; x <= r.bb.x1; x++) {
+        const i = y * W + x; if (lab[i] !== k + 1) continue;
+        for (let dy = -R2; dy <= R2; dy++) for (let dx = -R2; dx <= R2; dx++) {
+          const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+          const o = lab[yy * W + xx] - 1; if (o >= 0 && o !== k && root(o) !== root(k) && !tried.has(k * 100000 + o)) { tried.add(k * 100000 + o);
+            // only if the two together still look like one building
+            const a = found[k], b = found[o], pts = a.hull.concat(b.hull), rr = minAreaRect(hull(pts.map(q => ({ x: q.x, y: q.y }))));
+            const conv = (polyArea(a.hull) + polyArea(b.hull)) / rr.area;
+            const cd = Math.hypot(a.col[0] - b.col[0], a.col[1] - b.col[1], a.col[2] - b.col[2]);   // same colour = next building
+            if (conv >= 0.8 && cd >= 14) parent[root(o)] = root(k);
+          }
+        }
+      }
+    });
+    const groups = new Map(); found.forEach((r, k) => { const g = root(k); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); });
+    const joined = [];
+    for (const g of groups.values()) {
+      if (g.length === 1) { joined.push(g[0]); continue; }
+      const own = g[0].own, bb = { ...g[0].bb };
+      for (const r of g.slice(1)) { for (let y = r.bb.y0; y <= r.bb.y1; y++) for (let x = r.bb.x0; x <= r.bb.x1; x++) { const i = y * W + x; if (r.own[i]) own[i] = 1; } bb.x0 = Math.min(bb.x0, r.bb.x0); bb.x1 = Math.max(bb.x1, r.bb.x1); bb.y0 = Math.min(bb.y0, r.bb.y0); bb.y1 = Math.max(bb.y1, r.bb.y1); }
+      joined.push({ ...finishRoof(D, own, bb, g[0].seed.x, g[0].seed.y), own, bb });
+    }
+    found.length = 0; found.push(...joined);
+  }
+  // 5. a box over two buildings (or a building and a path) narrows in the middle: cut it there
+  const parts = [];
+  for (const r of found) parts.push(...cutAtNeck(D, r, min, 2));
+  found.length = 0; found.push(...parts);
+  // 6. two boxes on one building (sides of a roof found separately) → one box
+  for (let again = true; again;) {
+    again = false;
+    for (let i = 0; i < found.length && !again; i++) for (let j = i + 1; j < found.length && !again; j++) {
+      const A = found[i], B = found[j], ov2 = boxOverlap(A.pts, B.pts);
+      if (ov2 < 0.15 * Math.min(polyArea(A.pts), polyArea(B.pts))) continue;
+      const own = new Uint8Array(N), bb = { x0: Math.min(A.bb.x0, B.bb.x0), x1: Math.max(A.bb.x1, B.bb.x1), y0: Math.min(A.bb.y0, B.bb.y0), y1: Math.max(A.bb.y1, B.bb.y1) };
+      for (const r of [A, B]) for (let y = r.bb.y0; y <= r.bb.y1; y++) for (let x = r.bb.x0; x <= r.bb.x1; x++) { const k = y * W + x; if (r.own[k]) own[k] = 1; }
+      const big = polyArea(A.pts) >= polyArea(B.pts) ? A : B, sd = big.seed || centreOf(big.pts);
+      const m = { ...finishRoof(D, own, bb, Math.floor(sd.x), Math.floor(sd.y)), own, bb, seed: sd };
+      found.splice(j, 1); found[i] = m; again = true;
+    }
+  }
+  // 7. small squarish boxes far smaller than the buildings around them are pads, cars or bushes
+  //    (carports are small too, but long and narrow, so they stay)
+  if (found.length >= 4) {
+    const ar = found.map(r => polyArea(r.pts)).sort((a, b) => a - b), med = ar[Math.floor(ar.length / 2)];
+    const keep = found.filter(r => { const b = minAreaRect(r.hull); if (!b) return false; const w = b.a1 - b.a0, h = b.b1 - b.b0; return polyArea(r.pts) >= TINY_PART * med || Math.max(w, h) >= 2 * Math.min(w, h); });
+    found.length = 0; found.push(...keep);
+  }
+  if (!found.length) { toast('No roofs found. Try "How far it spreads" or the roof size settings, or click roofs one at a time.'); return; }
+  const made = [];
+  annEdit(() => {
+    const boxes = [];
+    for (const r of found) { const a = { type: 'shape', shape: 'rotrect', pts: r.pts.map(q => ({ x: q.x, y: q.y })), ...curStyle(), id: annSeq++ }; anns.push(a); made.push(a.id); boxes.push(a); }
+  });
+  lastDet = null; renderPanel();
+  clearOv(); ov.save(); ov.fillStyle = '#33c3ff44';
+  for (const r of found) { ov.beginPath(); r.hull.forEach((q, i) => i ? ov.lineTo(q.x, q.y) : ov.moveTo(q.x, q.y)); ov.closePath(); ov.fill(); }
+  ov.restore(); clearTimeout(runDetect.t); runDetect.t = setTimeout(() => { if (state.tool === 'detect') clearOv(); }, 1200);
+  toast(`Found ${found.length} roofs. Clean up: hold Ctrl and click a wrong box, then Del · X splits · J merges · Ctrl+Z undoes all.`);
+}
+// how much two convex boxes overlap (area)
+function boxOverlap(P, Q) {
+  let poly = P.map(q => ({ x: q.x, y: q.y }));
+  const sgn = Math.sign(Q.reduce((s, q, i) => { const r = Q[(i + 1) % Q.length]; return s + q.x * r.y - r.x * q.y; }, 0)) || 1;
+  for (let i = 0; i < Q.length && poly.length >= 3; i++) {
+    const a = Q[i], b = Q[(i + 1) % Q.length];
+    poly = clipPoly(poly, q => ((b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x)) * sgn, 1);
+  }
+  return poly.length >= 3 ? polyArea(poly) : 0;
+}
+// cut a found roof where its outline narrows to a neck (two buildings joined by a path, or a spill)
+function cutAtNeck(D, r, min, depth) {
+  const { W } = D, rect = minAreaRect(r.hull); if (!rect || depth <= 0) return [r];
+  if (!r.area) { r.area = 0; for (let y = r.bb.y0; y <= r.bb.y1; y++) for (let x = r.bb.x0; x <= r.bb.x1; x++) if (r.own[y * W + x]) r.area++; }
+  const longU = rect.a1 - rect.a0 >= rect.b1 - rect.b0, ax = longU ? rect.ux : -rect.uy, ay = longU ? rect.uy : rect.ux;
+  const t0 = longU ? rect.a0 : rect.b0, L = Math.ceil((longU ? rect.a1 : rect.b1) - t0), w = new Float32Array(L + 1);
+  for (let y = r.bb.y0; y <= r.bb.y1; y++) for (let x = r.bb.x0; x <= r.bb.x1; x++) if (r.own[y * W + x]) { const t = Math.floor((x + 0.5) * ax + (y + 0.5) * ay - t0); if (t >= 0 && t <= L) w[t]++; }
+  const sm = Array.from(w, (_, i) => (w[Math.max(0, i - 1)] + w[i] + w[Math.min(L, i + 1)]) / 3);
+  const med = [...sm].sort((a, b) => a - b)[Math.floor(L * 0.6)] || 1;
+  let cut = -1, low = Infinity;
+  for (let i = Math.floor(L * 0.15); i <= Math.ceil(L * 0.85); i++) if (sm[i] < low) { low = sm[i]; cut = i; }
+  if (cut < 0 || low > 0.45 * med || L < min * 1.2) return [r];
+  const out = [];
+  for (const side of [-1, 1]) {
+    const own = new Uint8Array(r.own.length), bb = { x0: Infinity, x1: -1, y0: Infinity, y1: -1 }; let n = 0, sx = 0, sy = 0;
+    for (let y = r.bb.y0; y <= r.bb.y1; y++) for (let x = r.bb.x0; x <= r.bb.x1; x++) {
+      const i = y * W + x; if (!r.own[i]) continue;
+      const t = (x + 0.5) * ax + (y + 0.5) * ay - t0; if ((t < cut + 0.5 ? -1 : 1) !== side) continue;
+      own[i] = 1; n++; sx += x; sy += y; bb.x0 = Math.min(bb.x0, x); bb.x1 = Math.max(bb.x1, x); bb.y0 = Math.min(bb.y0, y); bb.y1 = Math.max(bb.y1, y);
+    }
+    if (n < 30) continue;
+    let px = Math.round(sx / n), py = Math.round(sy / n);
+    if (!own[py * W + px]) { let best = Infinity; for (let y = bb.y0; y <= bb.y1; y++) for (let x = bb.x0; x <= bb.x1; x++) if (own[y * W + x]) { const d = (x - px) ** 2 + (y - py) ** 2; if (d < best) { best = d; px = x; py = y; } } }
+    const p = { ...finishRoof(D, own, bb, px, py), own, bb, area: n, seed: { x: px, y: py } };
+    const pr = minAreaRect(p.hull);
+    // keep pieces that are building-sized; a thin path or a sliver is dropped
+    if (pr && Math.min(pr.a1 - pr.a0, pr.b1 - pr.b0) >= min * 0.6 && n >= 0.12 * r.area) out.push(...cutAtNeck(D, p, min, depth - 1));
+  }
+  return out.length ? out : [r];
+}
+function startFindAll() { toast('Looking for roofs…'); setTimeout(findAllRoofs, 30); }
+
+// ---------------------------------------------------------------- merge & split boxes
+const polyArea = pts => Math.abs(pts.reduce((s, q, i) => { const r = pts[(i + 1) % pts.length]; return s + q.x * r.y - r.x * q.y; }, 0)) / 2;
+// 4 corners with right angles → keep it a box (with box handles), otherwise a polygon
+const isRightQuad = pts => pts.length === 4 && pts.every((q, i) => {
+  const a = pts[(i + 3) % 4], b = pts[(i + 1) % 4], ux = a.x - q.x, uy = a.y - q.y, vx = b.x - q.x, vy = b.y - q.y;
+  return Math.abs(ux * vx + uy * vy) <= 0.03 * Math.hypot(ux, uy) * Math.hypot(vx, vy);
+});
+// smallest (angled) box around some points; nearly straight → exactly straight
+function boxAround(points) {
+  const h = hull(points.map(q => ({ x: q.x, y: q.y }))); if (h.length < 3) return null;
+  let r = minAreaRect(h);
+  const off = (((Math.atan2(r.uy, r.ux) * 180 / Math.PI) % 90) + 90) % 90;
+  if (off < 6 || off > 84) {
+    let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+    for (const q of h) { a0 = Math.min(a0, q.x); a1 = Math.max(a1, q.x); b0 = Math.min(b0, q.y); b1 = Math.max(b1, q.y); }
+    r = { ux: 1, uy: 0, a0, a1, b0, b1 };
+  }
+  const P = (u, v) => ({ x: u * r.ux - v * r.uy, y: u * r.uy + v * r.ux });
+  return [P(r.a0, r.b0), P(r.a1, r.b0), P(r.a1, r.b1), P(r.a0, r.b1)];
+}
+// keep the part of a polygon on one side of a line (f(q) = signed distance, s = +1 / -1)
+function clipPoly(pts, f, s) {
+  const out = [];
+  for (let i = 0; i < pts.length; i++) {
+    const P = pts[i], Q = pts[(i + 1) % pts.length], a = f(P) * s, b = f(Q) * s;
+    if (a >= 0) out.push({ x: P.x, y: P.y });
+    if ((a >= 0) !== (b >= 0)) { const t = a / (a - b); out.push({ x: P.x + (Q.x - P.x) * t, y: P.y + (Q.y - P.y) * t }); }
+  }
+  return out.filter((q, i) => { const r = out[(i + 1) % out.length]; return out.length < 2 || Math.hypot(q.x - r.x, q.y - r.y) > 0.01; });
+}
+function segCross(A, B, C, D) { // where segment AB crosses segment CD (or null)
+  const r = { x: B.x - A.x, y: B.y - A.y }, s = { x: D.x - C.x, y: D.y - C.y }, d = r.x * s.y - r.y * s.x; if (Math.abs(d) < 1e-9) return null;
+  const t = ((C.x - A.x) * s.y - (C.y - A.y) * s.x) / d, u = ((C.x - A.x) * r.y - (C.y - A.y) * r.x) / d;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? { x: A.x + r.x * t, y: A.y + r.y * t } : null;
+}
+let splitMode = false;
+function startSplit() {
+  if (state.tool !== 'edit') setTool('edit');
+  ctrlPrevTool = null; splitMode = true; stage.style.cursor = 'crosshair';
+  toast('✂ Drag a line across the box where it should be cut. Esc cancels.');
+}
+function drawSplitLine(A, B) {
+  drawSelection(); ov.save(); ov.lineWidth = 2 / state.zoom; ov.setLineDash([8 / state.zoom, 5 / state.zoom]); ov.strokeStyle = '#ff9800';
+  ov.beginPath(); ov.moveTo(A.x, A.y); ov.lineTo(B.x, B.y); ov.stroke(); ov.restore();
+}
+function doSplit(A, B) {
+  const L = Math.hypot(B.x - A.x, B.y - A.y); if (L < 4) { toast('Split cancelled — drag a longer line across the box.'); return; }
+  const sel = selList();
+  const crossings = a => a.pts.map((q, i) => segCross(A, B, q, a.pts[(i + 1) % a.pts.length])).filter(Boolean);
+  const targets = (sel.length ? sel : anns).filter(a => a.type === 'shape' && POLY.has(a.shape) && (crossings(a).length || inPoly(A, a.pts) || inPoly(B, a.pts)));
+  if (!targets.length) { toast('The line did not cross a box — drag it right across the box.'); return; }
+  const made = [];
+  annEdit(() => {
+    for (const a of targets) {
+      let d = { x: (B.x - A.x) / L, y: (B.y - A.y) / L };
+      const cr = crossings(a), c = cr.length ? centreOf(cr) : mid(A, B);
+      if (isBox(a)) { // nearly square to the box sides? make the cut exactly square
+        for (let k = 0; k < 2; k++) {
+          const P = a.pts[k], Q = a.pts[k + 1], l = Math.hypot(Q.x - P.x, Q.y - P.y) || 1, u = { x: (Q.x - P.x) / l, y: (Q.y - P.y) / l };
+          if (Math.abs(d.x * u.x + d.y * u.y) > Math.cos(12 * Math.PI / 180)) d = (d.x * u.x + d.y * u.y) > 0 ? u : { x: -u.x, y: -u.y };
+        }
+      }
+      const f = q => (q.x - c.x) * -d.y + (q.y - c.y) * d.x;
+      const p1 = clipPoly(a.pts, f, 1), p2 = clipPoly(a.pts, f, -1);
+      if (p1.length < 3 || p2.length < 3 || polyArea(p1) < 4 || polyArea(p2) < 4) continue;
+      const mk = pts => { const o = JSON.parse(JSON.stringify(a)); delete o._b; o.id = annSeq++; o.pts = pts; o.shape = isRightQuad(pts) ? 'rotrect' : 'polygon'; return o; };
+      const x = mk(p1), y = mk(p2); anns.splice(anns.indexOf(a), 1, x, y); made.push(x.id, y.id);
+    }
+  });
+  if (!made.length) { toast('The line must go right through the box to split it.'); return; }
+  setSel(made); renderPanel(); drawSelection();
+  toast(made.length > 2 ? `${made.length / 2} boxes split.` : 'Box split in two. Drag the corners to fine-tune.');
+}
+function mergeSelected() {
+  const list = selList().filter(a => a.type === 'shape' && POLY.has(a.shape));
+  if (list.length < 2) { toast('Select 2 or more boxes to merge: Shift+click them, or drag a selection box over them.'); return; }
+  const pts = boxAround(list.flatMap(a => a.pts)); if (!pts) return;
+  const keep = list[0], m = JSON.parse(JSON.stringify(keep)); delete m._b; m.shape = 'rotrect'; m.pts = pts;
+  annEdit(() => { m.id = annSeq++; const i = anns.indexOf(keep); anns = anns.filter(x => !list.includes(x)); anns.splice(Math.min(i, anns.length), 0, m); });
+  setSel([m.id]); renderPanel(); drawSelection(); toast(`${list.length} boxes merged into one.`);
+}
+
+// ---------------------------------------------------------------- pointer handling
+let drag = null, pending = null, sprayTimer = null;
+const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+
+stage.addEventListener('contextmenu', e => e.preventDefault());
+stage.addEventListener('pointerdown', e => {
+  if (textBox && e.target === textBox.ta) return;
+  if (e.button !== 0) return;
+  const t = state.tool;
+  if (textBox) { commitText(); return; }
+  if (t === 'view') return;
+  if (t === 'edit' && splitMode) { const p = canvasXY(e); stage.setPointerCapture(e.pointerId); drag = { split: true, start: p, cur: p }; return; }
+  if (t === 'edit') {
+    const p = canvasXY(e), hnd = multi.size ? null : handleAt(p);
+    let h = null;
+    if (!hnd) {
+      h = hitAnn(p);
+      const ids = new Set(selList().map(a => a.id));
+      if (e.shiftKey && h) { ids.has(h.id) ? ids.delete(h.id) : ids.add(h.id); setSel(ids); }   // Shift+click: add / remove
+      else if (h) { if (!ids.has(h.id)) setSel([h.id]); }                                     // click inside a group keeps the group
+      else {                                                                                  // empty space: drag a selection box
+        if (!e.shiftKey) setSel([]);
+        stage.setPointerCapture(e.pointerId);
+        drag = { marquee: true, start: p, cur: p, keep: e.shiftKey ? [...ids] : [] };
+        renderPanel(); drawSelection(); return;
+      }
+    }
+    renderPanel(); drawSelection();
+    const list = selList();
+    if (hnd || (h && list.includes(h))) {
+      stage.setPointerCapture(e.pointerId);
+      drag = { edit: true, before: snapAnns(), start: p, orig: JSON.parse(JSON.stringify(selAnn() || {})), origs: Object.fromEntries(list.map(a => [a.id, JSON.parse(JSON.stringify(a))])), hnd, moved: false };
+    }
+    return;
+  }
+  if (t === 'select') {
+    if (tc.axis !== null || tc.dragging) return;
+    const h = raycastAt(e.clientX, e.clientY, objects);
+    select(h ? h.object : null); return;
+  }
+  if (t === 'add3d') {
+    const r = cgl.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    const pt = new THREE.Vector3(); raycaster.ray.intersectPlane(plane, pt);
+    placeObject(state.kind3d, pt); return;
+  }
+  if (t === 'shape' && (state.shape2d === 'rotrect' || state.shape2d === 'polygon')) {
+    const p = canvasXY(e);
+    if (!pending) pending = { type: state.shape2d, pts: [p] };
+    else if (pending.type === 'rotrect') {
+      pending.pts.push(p);
+      if (pending.pts.length === 3) { const [a, b, c] = pending.pts; pending = null; commitPoly(rotRectPts(a, b, c), 'rotrect'); }
+    } else {
+      const f = pending.pts[0], l = pending.pts[pending.pts.length - 1];
+      if (pending.pts.length >= 3 && Math.hypot(p.x - f.x, p.y - f.y) < 10 / state.zoom) finishPolygon();
+      else if (Math.hypot(p.x - l.x, p.y - l.y) > 2) pending.pts.push(p);
+    }
+    drawGhost(e); return;
+  }
+  if (t === 'detect') { runDetect(canvasXY(e), e.shiftKey); return; }
+  const hit = withScale(hitTest(e, t !== 'shape'), e);
+  if (t === 'fill') { beginEdit(hit.surf); if (floodFill(hit.surf, hit.x, hit.y, state.color)) { growAll(hit.surf); hit.surf.update(); } endEdit(hit.surf); return; }
+  if (t === 'picker') {
+    const px = hit.surf.ctx.getImageData(Math.floor(hit.x), Math.floor(hit.y), 1, 1).data;
+    state.color = px[3] < 10 ? state.bg : '#' + [px[0], px[1], px[2]].map(v => v.toString(16).padStart(2, '0')).join('');
+    setTool(state.prevTool); return;
+  }
+  if (t === 'number') { stampNumber(hit); drawGhost(e); return; }
+  if (t === 'sticker') {
+    const s = hit.surf; beginEdit(s); const { w, h } = drawSticker(s.ctx, hit.x, hit.y, hit.scale);
+    growRect(s, hit.x - w / 2, hit.y - h / 2, w, h); s.update(); endEdit(s); return;
+  }
+  if (t === 'text') { startText(hit, e); return; }
+  stage.setPointerCapture(e.pointerId);
+  if (t === 'shape') { drag = { start: canvasXY(e), cur: canvasXY(e) }; return; }
+  if (BRUSHES.includes(t)) {
+    beginEdit(hit.surf);
+    drag = { surf: hit.surf, mesh: hit.mesh, scale: hit.scale, last: { x: hit.x, y: hit.y } };
+    dab(hit.surf, hit.scale, hit.x, hit.y, hit.x, hit.y);
+    clearOv();
+    if (t === 'spray') sprayTimer = setInterval(() => { if (drag?.last) dab(drag.surf, drag.scale, drag.last.x, drag.last.y, drag.last.x, drag.last.y); }, 40);
+  }
+});
+stage.addEventListener('pointermove', e => {
+  const p = canvasXY(e); lastMouse = p;
+  $('#coords').textContent = `${Math.round(p.x)}, ${Math.round(p.y)} px`;
+  if (!drag) {
+    if (state.tool === 'edit' && splitMode) { stage.style.cursor = 'crosshair'; drawGhost(e); return; }
+    if (state.tool === 'edit' && !spaceDown) { const h = handleAt(p); stage.style.cursor = h ? (h.kind === 'rotate' ? 'grab' : h.kind === 'edge' ? 'move' : 'nwse-resize') : hitAnn(p) ? 'move' : 'default'; }
+    drawGhost(e); return;
+  }
+  if (drag.split) { drag.cur = e.shiftKey ? (Math.abs(p.x - drag.start.x) > Math.abs(p.y - drag.start.y) ? { x: p.x, y: drag.start.y } : { x: drag.start.x, y: p.y }) : p; drawSplitLine(drag.start, drag.cur); return; }
+  if (drag.marquee) { drag.cur = p; drawSelection(); return; }
+  if (drag.edit) {
+    const dx = p.x - drag.start.x, dy = p.y - drag.start.y;
+    if (drag.hnd) { const a = selAnn(); if (!a) return; dragHandle(a, drag.orig, drag.hnd, dx, dy, e.altKey, drag.start, e.shiftKey); }
+    else for (const a of selList()) { // move every selected mark together
+      const o = drag.origs[a.id]; if (!o) continue;
+      if (a.type === 'number') { a.x = o.x + dx; a.y = o.y + dy; } else a.pts = o.pts.map(q => ({ x: q.x + dx, y: q.y + dy }));
+    }
+    drag.moved = true; renderAnns(); return;
+  }
+  const t = state.tool;
+  if (t === 'shape') {
+    let cur = p;
+    if (e.shiftKey && state.shape2d !== 'line' && state.shape2d !== 'arrow') {
+      const d = Math.max(Math.abs(p.x - drag.start.x), Math.abs(p.y - drag.start.y));
+      cur = { x: drag.start.x + Math.sign(p.x - drag.start.x || 1) * d, y: drag.start.y + Math.sign(p.y - drag.start.y || 1) * d };
+    }
+    drag.cur = cur; clearOv(); drawShape(ov, state.shape2d, drag.start.x, drag.start.y, cur.x, cur.y); return;
+  }
+  if (drag.mesh) {
+    const h = hitTest(e, true, drag.mesh);
+    if (!h) { drag.last = null; return; }
+    if (drag.last && Math.hypot(h.x - drag.last.x, h.y - drag.last.y) < TEX * 0.25) dab(drag.surf, drag.scale, drag.last.x, drag.last.y, h.x, h.y);
+    else dab(drag.surf, drag.scale, h.x, h.y, h.x, h.y);
+    drag.last = { x: h.x, y: h.y };
+  } else {
+    dab(surf2d, 1, drag.last.x, drag.last.y, p.x, p.y);
+    drag.last = p;
+  }
+});
+function endDrag(e) {
+  if (!drag) return;
+  clearInterval(sprayTimer);
+  if (drag.split) { const { start, cur } = drag; drag = null; splitMode = false; stage.style.cursor = 'default'; doSplit(start, cur); drawSelection(); return; }
+  if (drag.marquee) {
+    const r = normRect(drag.start, drag.cur), ids = new Set(drag.keep);
+    if (r.x1 - r.x0 > 2 || r.y1 - r.y0 > 2)
+      for (const a of anns) { const b = a._b; if (b && b.x1 >= r.x0 && b.x0 <= r.x1 && b.y1 >= r.y0 && b.y0 <= r.y1) ids.add(a.id); }
+    drag = null; setSel(ids); renderPanel(); drawSelection(); if (ctrlRestoreAfterDrag) ctrlEditEnd(); return;
+  }
+  if (drag.edit) { if (drag.moved) commitAnnChange(drag.before); drag = null; drawSelection(); if (ctrlRestoreAfterDrag) ctrlEditEnd(); return; }
+  if (state.tool === 'shape') {
+    const { start: s, cur: c } = drag, ty = state.shape2d; clearOv();
+    if (Math.hypot(c.x - s.x, c.y - s.y) > 2) {
+      if (ty === 'rect') addShapeAnn('rect', [s, { x: c.x, y: s.y }, c, { x: s.x, y: c.y }]);
+      else if (ty === 'triangle') addShapeAnn('triangle', [{ x: (s.x + c.x) / 2, y: s.y }, c, { x: s.x, y: c.y }]);
+      else addShapeAnn(ty, [s, c]);
+    }
+  } else endEdit(drag.surf);
+  drag = null;
+}
+stage.addEventListener('pointerup', endDrag);
+stage.addEventListener('pointercancel', endDrag);
+stage.addEventListener('pointerleave', () => { if (!drag && !pending) clearOv(); });
+stage.addEventListener('dblclick', () => { if (pending?.type === 'polygon') finishPolygon(); });
+function finishPolygon() {
+  if (!pending) return;
+  const pts = pending.pts; pending = null; clearOv();
+  if (pts.length >= 3) commitPoly(pts, 'polygon');
+}
+
+function stampNumber(hit) {
+  if (!hit.mesh) { // on the flat canvas numbers stay editable
+    const { next, ...N } = state.num;
+    const a = { type: 'number', x: hit.x, y: hit.y, n: next, size: N.size, style: N.style, color: N.color, fg: N.fg, font: N.font, prefix: N.prefix, suffix: N.suffix, shadow: N.shadow, outline: N.outline };
+    annEdit(() => { a.id = annSeq++; anns.push(a); state.num.next = next + state.num.step; });
+    updateNumUI(); return;
+  }
+  const s = hit.surf, n = state.num.next;
+  beginEdit(s);
+  const { w, h } = drawNumberAt(s.ctx, hit.x, hit.y, n, hit.scale);
+  growRect(s, hit.x - w / 2, hit.y - h / 2, w, h); s.update();
+  const before = n, after = n + state.num.step;
+  state.num.next = after;
+  endEdit(s, { undo() { state.num.next = before; updateNumUI(); }, redo() { state.num.next = after; updateNumUI(); } });
+  updateNumUI();
+}
+
+// ---------------------------------------------------------------- canvas, zoom, files
+function setCanvasSize(w, h, keep = true) {
+  let old = null;
+  if (keep) { old = document.createElement('canvas'); old.width = c2d.width; old.height = c2d.height; old.getContext('2d').drawImage(c2d, 0, 0); }
+  c2d.width = cov.width = cann.width = w; c2d.height = cov.height = cann.height = h;
+  state.canvasW = state.newW = w; state.canvasH = state.newH = h;
+  if (old) ctx.drawImage(old, 0, 0);
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  applyZoom(); renderAnns(); if (typeof updatePadUI === 'function' && padRange) updatePadUI();
+}
+function applyZoom() {
+  stage.style.width = state.canvasW * state.zoom + 'px'; stage.style.height = state.canvasH * state.zoom + 'px';
+  $('#zoomPct').textContent = Math.round(state.zoom * 100) + '%';
+  if (state.tool === 'edit') drawSelection();
+}
+// zoom keeping the point under the mouse in place (cx, cy = screen point; omitted = no anchoring)
+function setZoom(z, cx, cy) {
+  const r = stage.getBoundingClientRect(), anchor = cx !== undefined;
+  const ux = anchor ? (cx - r.left) / state.zoom : 0, uy = anchor ? (cy - r.top) / state.zoom : 0;
+  state.zoom = Math.min(8, Math.max(0.05, z)); applyZoom();
+  if (anchor) { const r2 = stage.getBoundingClientRect(); workspace.scrollLeft += r2.left + ux * state.zoom - cx; workspace.scrollTop += r2.top + uy * state.zoom - cy; }
+}
+let spaceDown = false, pan = null, cursorBeforeSpace = '';
+workspace.addEventListener('wheel', e => {
+  if (!e.ctrlKey && !e.metaKey) return; // Ctrl + wheel, or touchpad pinch
+  e.preventDefault(); setZoom(state.zoom * Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY);
+}, { passive: false });
+workspace.addEventListener('pointerdown', e => { // Space + drag, or middle mouse button: move around
+  if (!spaceDown && e.button !== 1) return;
+  e.preventDefault(); e.stopPropagation();
+  pan = { x: e.clientX, y: e.clientY, sl: workspace.scrollLeft, st: workspace.scrollTop };
+  workspace.setPointerCapture(e.pointerId); stage.style.cursor = 'grabbing';
+}, true);
+workspace.addEventListener('pointermove', e => {
+  if (!pan) return; e.stopPropagation();
+  workspace.scrollLeft = pan.sl - (e.clientX - pan.x); workspace.scrollTop = pan.st - (e.clientY - pan.y);
+}, true);
+const endPan = e => { if (!pan) return; e.stopPropagation(); pan = null; stage.style.cursor = spaceDown ? 'grab' : cursorBeforeSpace || stage.style.cursor; };
+workspace.addEventListener('pointerup', endPan, true);
+workspace.addEventListener('pointercancel', endPan, true);
+// ---- hold Ctrl to use Edit marks for a moment; let go to return to the previous tool
+let ctrlPrevTool = null, ctrlRestoreAfterDrag = false;
+function ctrlEditStart() {
+  if (state.tool === 'edit' || textBox || pending || drag) return;
+  ctrlPrevTool = state.tool; setTool('edit');
+  $('#toolName').textContent = '👆 Edit marks (holding Ctrl)';
+}
+function ctrlEditEnd() {
+  if (!ctrlPrevTool) return;
+  if (drag) { ctrlRestoreAfterDrag = true; return; } // finish the move/resize first
+  const t = ctrlPrevTool; ctrlPrevTool = null; ctrlRestoreAfterDrag = false;
+  if (multi.size > 1) { $('#toolName').textContent = '👆 Edit marks'; return; } // several selected: stay so Del can delete them
+  if (state.tool === 'edit') setTool(t);
+}
+window.addEventListener('keyup', e => { if (e.key === 'Control') ctrlEditEnd(); });
+window.addEventListener('blur', () => ctrlEditEnd());window.addEventListener('keyup', e => { if (e.key === ' ' && spaceDown) { spaceDown = false; if (!pan) stage.style.cursor = cursorBeforeSpace; } });
+function zoomFit() {
+  state.zoom = Math.min((workspace.clientWidth - 60) / state.canvasW, (workspace.clientHeight - 60) / state.canvasH, 1);
+  applyZoom();
+}
+function download(url, name) { const a = document.createElement('a'); a.href = url; a.download = name; a.click(); }
+function loadImg(src) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; }); }
+function readFileAsURL(f) { return new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); }); }
+function clearAll() {
+  [...objects].forEach(m => removeObject(m));
+  undoStack.length = redoStack.length = 0; updateUndoUI();
+  anns = []; setSel([]); renderAnns(); state.pad = 0; state.hasPicture = false;
+  state.num.next = state.num.start; updateNumUI();
+}
+let imgMode = 'open';
+$('#fileImg').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const img = await loadImg(await readFileAsURL(f));
+  if (imgMode === 'open') openPicture(img, f.name.replace(/\.[^.]+$/, '') || 'markup');
+  else insertPicture(img);
+});
+// the original screenshot at its own size, ready for marking up with the box tool
+function openPicture(img, baseName) {
+  if (docBusy()) addTab(); // the current tab has work: open in a new tab
+  clearAll(); setCanvasSize(img.naturalWidth || img.width, img.naturalHeight || img.height, false);
+  ctx.drawImage(img, 0, 0); zoomFit();
+  state.baseName = baseName; state.hasPicture = true;
+  state.shape2d = 'rect'; setTool('shape'); renderTabs();
+}
+function insertPicture(img) {
+  const W = state.canvasW, H = state.canvasH, sc = Math.min(W / img.naturalWidth, H / img.naturalHeight, 1);
+  const w = img.naturalWidth * sc, h = img.naturalHeight * sc;
+  beginEdit(surf2d); ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h); growAll(surf2d); endEdit(surf2d);
+}
+// ---- document tabs: each tab keeps its own picture, marks, numbering, border, undo history and zoom
+const docs = []; let curDoc = 0, docSeq = 1;
+const docBusy = () => state.hasPicture || anns.length > 0 || undoStack.length > 0 || objects.length > 0;
+function snapCanvas() { const c = document.createElement('canvas'); c.width = c2d.width; c.height = c2d.height; c.getContext('2d').drawImage(c2d, 0, 0); return c; }
+function saveCurDoc() { // store the open tab and take its 3D objects out of the scene
+  const d = docs[curDoc]; if (!d) return;
+  if (textBox) commitText(); if (pending) { pending = null; clearOv(); }
+  Object.assign(d, { name: state.baseName, w: state.canvasW, h: state.canvasH, img: snapCanvas(), anns, annSeq, next: state.num.next,
+    pad: state.pad, hasPicture: state.hasPicture, bg: state.bg, undo: undoStack.slice(), redo: redoStack.slice(),
+    zoom: state.zoom, sl: workspace.scrollLeft, st: workspace.scrollTop, objects: objects.slice() });
+  select(null); objects.slice().forEach(m => scene.remove(m)); objects.length = 0;
+}
+function showDoc(d) {
+  anns = d.anns; annSeq = d.annSeq; setSel([]);
+  setCanvasSize(d.w, d.h, false); ctx.drawImage(d.img, 0, 0);
+  state.num.next = d.next; state.pad = d.pad; state.hasPicture = d.hasPicture; state.baseName = d.name;
+  state.bg = d.bg; stage.style.background = d.bg;
+  undoStack.splice(0, undoStack.length, ...d.undo); redoStack.splice(0, redoStack.length, ...d.redo);
+  d.objects.forEach(m => addObject(m));
+  state.zoom = d.zoom; applyZoom(); workspace.scrollLeft = d.sl; workspace.scrollTop = d.st;
+  renderAnns(); updateNumUI(); updateUndoUI(); updatePadUI(); renderPanel(); renderTabs();
+}
+function blankDoc() { return { id: docSeq++, name: 'markup', w: state.docW, h: state.docH, img: null, anns: [], annSeq: 1, next: state.num.start, pad: 0, hasPicture: false, bg: '#ffffff', undo: [], redo: [], zoom: 1, sl: 0, st: 0, objects: [] }; }
+function addTab() { // a fresh blank tab, opened and ready
+  saveCurDoc();
+  const d = blankDoc(); docs.splice(curDoc + 1, 0, d); curDoc = curDoc + 1;
+  undoStack.length = redoStack.length = 0; anns = []; annSeq = 1; setSel([]);
+  state.num.next = state.num.start; state.pad = 0; state.hasPicture = false; state.baseName = 'markup'; state.bg = '#ffffff'; stage.style.background = '#ffffff';
+  setCanvasSize(state.docW, state.docH, false); zoomFit(); renderAnns(); updateNumUI(); updateUndoUI(); updatePadUI(); renderPanel(); renderTabs();
+}
+function switchTab(i) { if (i === curDoc || !docs[i]) return; saveCurDoc(); curDoc = i; showDoc(docs[i]); }
+function closeTab(i) {
+  if (i !== curDoc) { switchTab(i); }
+  if (docBusy() && !confirm(`Close "${tabTitle(docs[curDoc], curDoc)}"?\n\nIts marks will be lost unless you saved them.`)) return;
+  [...objects].forEach(m => removeObject(m));
+  if (docs.length === 1) { docs.splice(0, 1, blankDoc()); undoStack.length = redoStack.length = 0; clearAll(); setCanvasSize(state.docW, state.docH, false); state.baseName = 'markup'; zoomFit(); renderPanel(); renderTabs(); return; }
+  docs.splice(curDoc, 1); curDoc = Math.min(curDoc, docs.length - 1); showDoc(docs[curDoc]);
+}
+function tabTitle(d, i) { const n = i === curDoc ? state.baseName : d.name; return n && n !== 'markup' ? n : `Markup ${d.id}`; }
+function renderTabs() {
+  $('#docTabs').innerHTML = docs.map((d, i) => `<div class="tab${i === curDoc ? ' on' : ''}" data-i="${i}" title="${esc(tabTitle(d, i))}"><span class="nm">${esc(tabTitle(d, i))}</span><button class="x" data-close="${i}" title="Close tab">✕</button></div>`).join('')
+    + `<button class="add" title="New tab">＋</button>`;
+}
+$('#docTabs').addEventListener('click', e => {
+  const x = e.target.closest('[data-close]'); if (x) { closeTab(+x.dataset.close); return; }
+  if (e.target.closest('.add')) { addTab(); return; }
+  const t = e.target.closest('.tab'); if (t) switchTab(+t.dataset.i);
+});
+$('#docTabs').addEventListener('auxclick', e => { const t = e.target.closest('.tab'); if (t && e.button === 1) closeTab(+t.dataset.i); }); // middle-click closes
+function nextTab(d) { if (docs.length > 1) switchTab((curDoc + d + docs.length) % docs.length); }
+window.addEventListener('beforeunload', e => { if (docs.length > 1 || docBusy()) { e.preventDefault(); e.returnValue = ''; } });
+
+// ---- paste a copied picture (Ctrl+V, or the Paste button)
+async function usePastedPicture(blob) {
+  const img = await loadImg(URL.createObjectURL(blob));
+  const d = new Date(), pad2 = n => String(n).padStart(2, '0');
+  const name = `pasted-${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}`;
+  const busy = state.hasPicture || anns.length || undoStack.length;
+  if (!busy) { openPicture(img, name); toast('Pasted picture opened. Ready to mark up.'); return; }
+  if (confirm('Open the pasted picture in a new tab?\n\nOK = new tab (this markup stays open in its own tab)\nCancel = place the picture on top of this markup')) {
+    openPicture(img, name); toast('Pasted picture opened. Ready to mark up.');
+  } else { insertPicture(img); toast('Picture pasted on top (Ctrl+Z to undo).'); }
+}
+window.addEventListener('paste', e => {
+  const tag = e.target.tagName; if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+  const item =[...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'));
+  if (!item) { toast('There is no picture on the clipboard. Copy a picture or take a screenshot first.'); return; }
+  e.preventDefault(); usePastedPicture(item.getAsFile());
+});
+async function pasteFromButton() {
+  try {
+    for (const it of await navigator.clipboard.read()) {
+      const type = it.types.find(t => t.startsWith('image/'));
+      if (type) { await usePastedPicture(await it.getType(type)); return; }
+    }
+    toast('There is no picture on the clipboard. Copy a picture or take a screenshot first.');
+  } catch { toast('Press Ctrl+V to paste the picture.'); }
+}
+$('#fileProj').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { await loadProject(JSON.parse(await f.text())); } catch (err) { alert('Could not open that project file.\n' + err.message); }
+});
+function saveProject() {
+  const data = {
+    app: 'atlas-geo-markup', version: 1, w: state.canvasW, h: state.canvasH, bg: state.bg, image: c2d.toDataURL('image/png'),
+    num: state.num, anns: snapAnns().anns, annSeq, pad: state.pad, camera: { p: camera.position.toArray(), t: orbit.target.toArray() },
+    objects: objects.map(m => ({ kind: m.userData.kind, baseColor: m.userData.baseColor, finish: m.userData.finish, p: m.position.toArray(), q: m.quaternion.toArray(), s: m.scale.toArray(), tex: m.userData.canvas.toDataURL('image/png') })),
+  };
+  download(URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' })), 'markup.atlas.json');
+}
+async function loadProject(d) {
+  if (docBusy()) addTab();
+  clearAll(); select(null);
+  setCanvasSize(d.w, d.h, false); state.bg = d.bg; stage.style.background = d.bg;
+  ctx.drawImage(await loadImg(d.image), 0, 0);
+  if (d.num) Object.assign(state.num, d.num);
+  state.pad = d.pad || 0; state.hasPicture = true;
+  anns = d.anns || []; annSeq = d.annSeq || anns.reduce((m, a) => Math.max(m, a.id + 1), 1); renderAnns();
+  if (d.camera) { camera.position.fromArray(d.camera.p); orbit.target.fromArray(d.camera.t); camera.lookAt(orbit.target); }
+  for (const o of d.objects || []) {
+    const m = createObject(o.kind, { baseColor: o.baseColor, finish: o.finish });
+    m.userData.surf.ctx.drawImage(await loadImg(o.tex), 0, 0); m.userData.tex.needsUpdate = true;
+    m.position.fromArray(o.p); m.quaternion.fromArray(o.q); m.scale.fromArray(o.s); addObject(m);
+  }
+  zoomFit(); renderPanel(); updateNumUI(); renderTabs();
+}
+// ---- save folders (remembered between visits; Chrome/Edge only, otherwise falls back to Downloads)
+const idb = (() => {
+  const p = new Promise((res, rej) => { const r = indexedDB.open('atlas-geo-markup', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  const run = (mode, fn) => p.then(db => new Promise(res => { const t = db.transaction('kv', mode), q = fn(t.objectStore('kv')); t.oncomplete = () => res(q.result); t.onerror = () => res(undefined); }));
+  return { get: k => run('readonly', s => s.get(k)), set: (k, v) => run('readwrite', s => s.put(v, k)), del: k => run('readwrite', s => s.delete(k)) };
+})();
+const folders = { shot: null, canvas: null };
+const FOLDER_LABEL = { shot: 'Save to' };
+Promise.all(['shot'].map(async k => { folders[k] = (await idb.get('folder-' + k)) || null; })).then(() => { if (state.tool === 'canvas') renderPanel(); updateSaveTitle(); }).catch(() => {});
+async function pickFolder(kind) {
+  if (!window.showDirectoryPicker) { alert('Choosing a save folder needs Google Chrome or Microsoft Edge. Pictures will go to your Downloads folder instead.'); return; }
+  try {
+    const h = await window.showDirectoryPicker({ id: 'atlas-' + kind, mode: 'readwrite' });
+    folders[kind] = h; await idb.set('folder-' + kind, h);
+    toast(`${FOLDER_LABEL[kind]} pictures will be saved to “${h.name}”`);
+  } catch (e) { if (e.name !== 'AbortError') alert('Could not use that folder: ' + e.message); }
+  renderPanel(); updateSaveTitle();
+}
+async function clearFolder(kind) { folders[kind] = null; await idb.del('folder-' + kind); renderPanel(); updateSaveTitle(); }
+function updateSaveTitle() {
+  const b = document.querySelector('[data-h=exportPNG]'); if (!b) return;
+  b.title = `Saves to: ${folders.shot ? folders.shot.name : 'Downloads'}`;
+}
+async function uniqueName(dir, name) {
+  const base = name.replace(/\.png$/i, '');
+  for (let i = 1; ; i++) {
+    const n = i === 1 ? name : `${base}-${i}.png`;
+    try { await dir.getFileHandle(n); } catch (e) { if (e.name === 'NotFoundError') return n; throw e; }
+  }
+}
+let toastTimer = null;
+function toast(msg) {
+  let t = $('#toast');
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); }
+  t.textContent = msg; t.style.opacity = 1; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.style.opacity = 0; }, 3500);
+}
+async function exportPNG() {
+  const out = document.createElement('canvas'); out.width = state.canvasW; out.height = state.canvasH;
+  const o = out.getContext('2d');
+  if (!state.transparentExport) { o.fillStyle = state.bg; o.fillRect(0, 0, out.width, out.height); }
+  o.drawImage(c2d, 0, 0); o.drawImage(cann, 0, 0);
+  const att = tc.object; tc.detach(); renderer.render(scene, camera); o.drawImage(cgl, 0, 0); if (att) tc.attach(att);
+  const dir = folders.shot;
+  const name = state.pad > 0 ? `canvas-${state.baseName}.png` : `${state.baseName}-marked.png`; // with a white border it's a canvas
+  if (dir) {
+    try {
+      if ((await dir.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await dir.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('permission was not given');
+      const blob = await new Promise(r => out.toBlob(r, 'image/png'));
+      const fname = await uniqueName(dir, name);
+      const w = await (await dir.getFileHandle(fname, { create: true })).createWritable();
+      await w.write(blob); await w.close();
+      toast(`✔ Saved ${fname} to “${dir.name}”`); return;
+    } catch (e) { toast(`Couldn't save to “${dir.name}” (${e.message}). Downloading instead.`); }
+  }
+  download(out.toDataURL('image/png'), name);
+}
+
+// ---------------------------------------------------------------- white border slider (grows the canvas evenly on all 4 sides)
+const padRange = $('#padRange'), padVal = $('#padVal');
+let padBefore = null;
+function updatePadUI() { padRange.value = state.pad; padVal.textContent = `${state.pad} px · ${state.canvasW} × ${state.canvasH}`; }
+function setPad(p) {
+  p = Math.max(0, Math.round(p)); const d = p - state.pad; if (!d) return;
+  const w = state.canvasW, h = state.canvasH;
+  const tmp = document.createElement('canvas'); tmp.width = w; tmp.height = h; tmp.getContext('2d').drawImage(c2d, 0, 0);
+  setCanvasSize(w + 2 * d, h + 2 * d, false);
+  ctx.drawImage(tmp, d, d);
+  for (const a of anns) { if (a.type === 'number') { a.x += d; a.y += d; } else a.pts.forEach(q => { q.x += d; q.y += d; }); }
+  state.pad = p; renderAnns(); zoomFit(); updatePadUI();
+}
+const padSnap = () => ({ w: state.canvasW, h: state.canvasH, img: ctx.getImageData(0, 0, state.canvasW, state.canvasH), a: snapAnns(), pad: state.pad });
+function padApply(s) { setCanvasSize(s.w, s.h, false); ctx.putImageData(s.img, 0, 0); restoreAnns(s.a); state.pad = s.pad; zoomFit(); updatePadUI(); }
+padRange.addEventListener('input', () => { if (!padBefore) padBefore = padSnap(); setPad(+padRange.value); });
+padRange.addEventListener('change', () => {
+  if (!padBefore) return;
+  const before = padBefore, after = padSnap(); padBefore = null;
+  if (before.pad !== after.pad) record({ undo() { padApply(before); }, redo() { padApply(after); } });
+});
+
+// ---------------------------------------------------------------- UI: tools + panel
+function setTool(id) {
+  if (textBox) commitText();
+  if (pending) { const p = pending; pending = null; if (p.type === 'polygon' && p.pts.length >= 3) commitPoly(p.pts, 'polygon'); }
+  if (id === 'picker' && state.tool !== 'picker') state.prevTool = state.tool;
+  if (id !== 'edit' && typeof ctrlPrevTool !== 'undefined') ctrlPrevTool = null;
+  if (typeof splitMode !== 'undefined') splitMode = false;
+  state.tool = id;
+  orbit.enabled = id === 'view';
+  if (id === 'select' && selected) tc.attach(selected); else tc.detach();
+  stage.style.cursor = id === 'view' ? 'grab' : id === 'select' ? 'default' : 'crosshair';
+  document.querySelectorAll('#tools button').forEach(b => b.classList.toggle('on', b.dataset.tool === id));
+  const T = TOOLS.find(x => x.id === id);
+  $('#toolName').textContent = T.icon + ' ' + T.name;
+  if (id === 'edit') stage.style.cursor = 'default'; else placeFloatBar(null);
+  clearOv(); renderPanel();
+  if (id === 'edit') drawSelection();
+}
+function renderTools() {
+  $('#tools').innerHTML = TOOLS.map(t => (t.group ? `<div class="grp">${t.group}</div>` : '') +
+    `<button data-tool="${t.id}" title="${t.name}${toolKey(t.id) ? ` (${toolKey(t.id)})` : ''}">${t.icon}</button>`).join('');
+  $('#tools').querySelectorAll('button').forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));
+}
+// paths starting with "sel." read/write the selected mark
+const rootOf = ks => ks[0] === 'sel' ? (ks.shift(), selAnn()) : state;
+const getK = p => { const ks = p.split('.'), r = rootOf(ks); return ks.reduce((o, k) => o[k], r); };
+const setK = (p, v) => { const ks = p.split('.'), r = rootOf(ks), l = ks.pop(); ks.reduce((o, k) => o[k], r)[l] = v; };
+const range = (label, k, min, max, step = 1) => `<label class="row"><span>${label}</span><input type="range" data-k="${k}" data-t="num" min="${min}" max="${max}" step="${step}" value="${getK(k)}"><input class="num" type="number" data-k="${k}" data-t="num" min="${min}" step="${step}" value="${getK(k)}"></label>`;
+const numIn = (label, k, extra = '') => `<label class="row"><span>${label}</span><input class="num" type="number" data-k="${k}" data-t="num" value="${getK(k)}">${extra}</label>`;
+const txtIn = (label, k) => `<label class="row"><span>${label}</span><input type="text" data-k="${k}" value="${esc(getK(k))}" style="flex:1;min-width:0"></label>`;
+const colorIn = (label, k) => `<label class="row"><span>${label}</span><input type="color" data-k="${k}" value="${getK(k)}"></label>`;
+const check = (label, k) => `<label class="row"><input type="checkbox" data-k="${k}" ${getK(k) ? 'checked' : ''}> ${label}</label>`;
+// one-click preset sizes, editable and remembered on this computer
+const QUICK_DEFAULT = { box: [3, 4, 6], num: [20, 30, 40, 50] };
+const quickSizes = (() => { try { return { ...QUICK_DEFAULT, ...JSON.parse(localStorage.getItem('atlas-quick-v2') || '{}') }; } catch { return { ...QUICK_DEFAULT }; } })();
+const quick = (k, list) => `<div class="row"><span>Quick size</span><div class="chips">${quickSizes[list].map(v => `<button data-act="set" data-arg="${k}" data-v="${v}" class="${getK(k) == v ? 'on' : ''}">${v} px</button>`).join('')}<button data-act="editQuick" data-v="${list}" title="Change these quick sizes">✎</button></div></div>`;const chips = (k, opts) => `<div class="chips">${opts.map(([v, l]) => `<button data-act="set" data-arg="${k}" data-v="${v}" class="${getK(k) === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+const fontSel = k => `<label class="row"><span>Font</span><select data-k="${k}" style="flex:1">${['Segoe UI', 'Arial', 'Arial Black', 'Georgia', 'Times New Roman', 'Courier New', 'Comic Sans MS', 'Impact', 'Verdana'].map(f => `<option ${getK(k) === f ? 'selected' : ''}>${f}</option>`).join('')}</select></label>`;
+const colorSection = (k = 'color') => `<h3>Colour</h3><div class="swatches">${PALETTE.map(c => `<button data-act="color" data-arg="${k}" data-v="${c}" style="background:${c}" class="${getK(k) === c ? 'on' : ''}"></button>`).join('')}</div>${colorIn('Custom', k)}`;
+
+function renderPanel() {
+  const t = state.tool, T = TOOLS.find(x => x.id === t);
+  let h = `<h2>${T.icon} ${T.name}</h2>`;
+  switch (t) {
+    case 'edit': {
+      const a = selAnn(), many = multi.size > 1 ? selList() : null;
+      if (many) h += `<h3>${many.length} marks selected</h3><div class="big"><button data-act="annMerge">🔗 Merge into one box (J)</button><button data-act="annDel">🗑 Delete all ${many.length}</button><button data-act="annDup">⧉ Copy them</button></div>
+        <div class="tip">Drag any of them to move them all. Arrow keys nudge them (<kbd>Shift</kbd> = 10 px). <kbd>Del</kbd> deletes them. <kbd>Shift</kbd>+click adds or removes one. <kbd>Esc</kbd> clears the selection.</div>`;
+      else if (!a) h += `<div class="tip">Click a number or box on the canvas to select it.<br>
+        <b>Several at once:</b> drag a box on an empty spot, or <kbd>Shift</kbd>+click marks, or <kbd>Ctrl+A</kbd> for all — then <kbd>Del</kbd> deletes them.<br><br>
+        • Drag it to move it.<br>• Drag a white corner to resize a box (the opposite corner stays put).<br>• Drag a blue side dot to move just that side.<br>• Hold <kbd>Alt</kbd> while dragging a corner to move it on its own.<br>• Drag the green ⟳ dot to rotate a box.<br>• Change its number, size, colour or style here.<br><br>
+        Tip: from any tool, <b>hold <kbd>Ctrl</kbd></b> to use Edit marks, let go to go back.<br><br><kbd>Del</kbd> delete · arrow keys nudge (<kbd>Shift</kbd> = 10 px) · <kbd>Ctrl+D</kbd> duplicate · <kbd>Esc</kbd> deselect<br><br>Zoom: <kbd>Ctrl</kbd> + mouse wheel, or <kbd>+</kbd> <kbd>−</kbd> (<kbd>0</kbd> = fit). Move around: hold <kbd>Space</kbd> and drag.</div>`;
+      else if (a.type === 'number') h += `<h3>Selected number</h3>${numIn('Number', 'sel.n')}${range('Size', 'sel.size', 8, 400)}${quick('sel.size', 'num')}
+        <h3>Style</h3>${chips('sel.style', [['plain', '1 Plain'], ['circle', '● Circle'], ['square', '■ Square'], ['ring', '○ Ring']])}
+        ${colorSection('sel.color')}${colorIn(a.style !== 'plain' ? 'Number colour' : 'Outline colour', 'sel.fg')}
+        ${a.style === 'plain' ? check('Outline around number', 'sel.outline') : ''}${check('Drop shadow', 'sel.shadow')}
+        ${fontSel('sel.font')}${txtIn('Before', 'sel.prefix')}${txtIn('After', 'sel.suffix')}`;
+      else h += `<h3>Selected ${SHAPES.find(s => s[0] === a.shape)?.[1].slice(2) || 'shape'}</h3>${colorSection('sel.color')}
+        ${range('Thickness', 'sel.size', 1, 60)}${quick('sel.size', 'box')}${range('Opacity', 'sel.opacity', 0.05, 1, 0.05)}
+        ${a.shape !== 'line' && a.shape !== 'arrow' ? check('Filled', 'sel.fill') : ''}
+        ${canRotate(a) ? `<h3>Rotate</h3><div class="chips"><button data-act="rotSel" data-v="-90">⟲ 90°</button><button data-act="rotSel" data-v="-15">⟲ 15°</button><button data-act="rotSel" data-v="-1">⟲ 1°</button><button data-act="rotSel" data-v="1">⟳ 1°</button><button data-act="rotSel" data-v="15">⟳ 15°</button><button data-act="rotSel" data-v="90">⟳ 90°</button></div>` : ''}
+        <div class="tip">White corners resize (opposite corner stays put), blue dots move one side, <kbd>Alt</kbd> + corner moves it freely. Drag the green ⟳ dot to rotate (<kbd>Shift</kbd> = 15° steps). Drag the line or inside to move.</div>`;
+      if (a && !many) h += `<div class="big"><button data-act="annFront">⬆ Bring to front</button><button data-act="annBack">⬇ Send to back</button>
+        ${a.type === 'shape' && POLY.has(a.shape) ? '<button data-act="annSplit">✂ Split this box (X) – drag a cut line</button>' : ''}
+        <button data-act="annDup">⧉ Duplicate</button><button data-act="annDel">🗑 Delete</button></div>`;
+      h += `<h3>All numbers</h3><div class="big"><button data-act="renumber">🔢 Renumber all in the order placed (from ${state.num.start}, by ${state.num.step})</button></div>`;
+      break;
+    }
+    case 'number': {
+      const N = state.num;
+      h += `<canvas id="preview" width="260" height="110"></canvas>
+        ${numIn('Next number', 'num.next', '<button data-act="numReset" title="Go back to the start number">↺ Reset</button>')}
+        ${numIn('Start at', 'num.start')}
+        ${numIn('Count by', 'num.step')}
+        ${range('Size', 'num.size', 8, 400)}${quick('num.size', 'num')}
+        <h3>Style</h3>${chips('num.style', [['plain', '1 Plain'], ['circle', '● Circle'], ['square', '■ Square'], ['ring', '○ Ring']])}
+        ${colorSection('num.color')}
+        ${N.style !== 'plain' ? colorIn('Number colour', 'num.fg') : colorIn('Outline colour', 'num.fg')}
+        ${N.style === 'plain' ? check('Outline around number', 'num.outline') : ''}
+        ${check('Drop shadow', 'num.shadow')}
+        <h3>Text</h3>${fontSel('num.font')}${txtIn('Before', 'num.prefix')}${txtIn('After', 'num.suffix')}
+        <div class="tip">Click anywhere to place the next number. Each click adds the "Count by" value.<br>
+        <kbd>[</kbd> <kbd>]</kbd> change size · <kbd>Ctrl+Z</kbd> removes the last number and puts the counter back · works on 3D objects too.</div>`;
+      break;
+    }
+    case 'shape':
+      h += `<h3>Shape</h3>${chips('shape2d', SHAPES)}
+        ${colorSection()}${range('Thickness', 'size', 1, 60)}${quick('size', 'box')}${range('Opacity', 'opacity', 0.05, 1, 0.05)}${check('Filled', 'shapeFill')}
+        <div class="tip">${state.shape2d === 'rotrect' ? '<b>Angled box:</b> click one corner, click the next corner along the edge, then move to set the width and click again. Great for tilted buildings.' :
+          state.shape2d === 'polygon' ? '<b>Polygon:</b> click each corner. Double-click, press <kbd>Enter</kbd> or click the first (blue) point to close. <kbd>Esc</kbd> cancels.' :
+          'Drag to draw. Hold <kbd>Shift</kbd> for a perfect square/circle.'}</div>`;
+      break;
+    case 'detect':
+      h += `${range('How picky (1 = find more, 5 = fewer mistakes)', 'detPicky', 1, 5)}<div class="tip"><b>Click on a roof</b> and a box is drawn around that building. Missed a side of the roof? <kbd>Shift</kbd>+click it to add it to the box. Fix small errors with <b>Edit marks</b> (or hold <kbd>Ctrl</kbd>). <kbd>Ctrl+Z</kbd> removes a wrong box.</div>
+        <div class="big"><button data-act="findAll" title="Shift+D">🔍 Find all roofs automatically</button></div>
+        <div class="tip">Boxes every roof it can find. Then clean up: hold <kbd>Ctrl</kbd> and click a wrong box, <kbd>Del</kbd> deletes it · <kbd>X</kbd> splits · <kbd>J</kbd> merges · <kbd>Ctrl+Z</kbd> undoes the whole search.</div>
+        ${range('Smallest roof (px, 0 = auto)', 'detMin', 0, 300)}${range('Biggest roof (px, 0 = auto)', 'detMax', 0, 3000)}
+        <h3>Detection</h3>${range('How far it spreads', 'detTol', 5, 90)}
+        <div class="tip">Box too small (stops early)? Move it right. Box too big (spills onto ground)? Move it left.</div>
+        ${range('Cut thin spills', 'detClean', 0, 8)}${range('Gap from roof edge', 'detGap', -10, 20)}${check('Join the sides of sloped roofs', 'detJoin')}${check('Make nearly straight boxes exactly straight', 'detStraight')}
+        <h3>Box look</h3>${colorSection()}${range('Thickness', 'size', 1, 60)}${quick('size', 'box')}
+        <div class="tip">Works best when the roof colour stands out from the ground. Trees or shadows over a roof, or joined buildings with the same roof, can need a quick fix by hand.</div>`;
+      break;
+    case 'text':
+      h += colorSection() + range('Size', 'textSize', 8, 200) + fontSel('textFont') + check('Bold', 'textBold') +
+        `<div class="tip">Click where the text should go and type. <kbd>Enter</kbd> places it, <kbd>Shift+Enter</kbd> new line, <kbd>Esc</kbd> cancels.</div>`;
+      break;
+    case 'sticker':
+      h += `<div class="stickers">${STICKERS.map(s => `<button data-act="sticker" data-v="${s}" class="${state.sticker === s ? 'on' : ''}">${s}</button>`).join('')}</div>` +
+        range('Size', 'stickerSize', 12, 300) + `<div class="tip">Click to stamp. Works on 3D objects too.</div>`;
+      break;
+    case 'fill': h += colorSection() + `<div class="tip">Click an area to fill it. On a 3D object it fills that area of its surface.</div>`; break;
+    case 'picker': h += `<div class="tip">Click anything to pick up its colour.</div>`; break;
+    case 'eraser': h += range('Size', 'size', 1, 200) + `<div class="tip">Erases to the background. On 3D objects it paints back the object's base colour.</div>`; break;
+    case 'add3d':
+      h += `<h3>Shape</h3>${chips('kind3d', Object.entries(GEOS).map(([k, v]) => [k, v[0]]))}
+        ${colorIn('Colour', 'objColor')}<h3>Finish</h3>${chips('finish', [['matte', 'Matte'], ['glossy', 'Glossy'], ['metal', 'Metal']])}
+        <div class="big"><button data-act="add3dCenter">➕ Add to middle</button></div>
+        <div class="tip">Click on the canvas to drop the shape there. Then paint on it with any brush, numbers or stickers.</div>`;
+      break;
+    case 'select':
+      if (!selected) h += `<div class="tip">Click a 3D object to select it.</div>`;
+      else h += `<h3>Gizmo</h3><div class="chips">${['translate', 'rotate', 'scale'].map(m => `<button data-act="tcMode" data-v="${m}" class="${tc.mode === m ? 'on' : ''}">${{ translate: '✥ Move', rotate: '⟳ Rotate', scale: '⤢ Size' }[m]}</button>`).join('')}</div>
+        <h3>Finish</h3><div class="chips">${['matte', 'glossy', 'metal'].map(f => `<button data-act="objFinish" data-v="${f}" class="${selected.userData.finish === f ? 'on' : ''}">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}</div>
+        <h3>Object</h3>${colorIn('New colour', 'objColor')}
+        <div class="big"><button data-act="recolor">🎨 Repaint with this colour (clears drawing on it)</button>
+        <button data-act="closer">⬆ Bring closer</button><button data-act="farther">⬇ Push back</button>
+        <button data-act="dup">⧉ Duplicate</button><button data-act="del">🗑 Delete</button></div>
+        <div class="tip"><kbd>W</kbd> move · <kbd>E</kbd> rotate · <kbd>R</kbd> size · <kbd>Del</kbd> delete</div>`;
+      break;
+    case 'view': h += `<div class="big"><button data-act="resetView">🎯 Reset view</button></div><div class="tip">Drag to rotate the 3D view, right-drag to pan, scroll to zoom. The flat canvas stays put.</div>`; break;
+    case 'canvas':
+      h += `<h3>Save folder</h3>${['shot'].map(k => `<div class="row"><span>${FOLDER_LABEL[k]}</span>
+          <b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(folders[k]?.name || '')}">📁 ${folders[k] ? esc(folders[k].name) : '<i style="font-weight:normal;color:#9a9ba3">Downloads</i>'}</b></div>
+          <div class="chips" style="margin-bottom:6px"><button data-act="pickFolder" data-v="${k}">Choose folder…</button>${folders[k] ? `<button data-act="clearFolder" data-v="${k}">Use Downloads</button>` : ''}</div>`).join('')}
+        <div class="tip" style="margin-top:2px">Save PNG puts the marked screenshot in this folder. Existing files are never overwritten (a -2, -3… is added).</div>
+        <h3>Canvas size</h3>${numIn('Width', 'newW')}${numIn('Height', 'newH')}<div class="big"><button data-act="applySize">Apply size</button></div>
+        <h3>Background</h3>${colorIn('Colour', 'bg')}${check('Transparent when exporting', 'transparentExport')}
+        <h3>3D lighting</h3>${range('Brightness', 'light', 0, 3, 0.1)}
+        <div class="big"><button data-act="clearDrawing">🧹 Clear brush drawing & photo</button>
+        <button data-act="clearMarks">🗑 Delete all numbers & boxes</button></div>`;
+      break;
+    default: // brushes
+      h += colorSection() + range('Size', 'size', 1, 120) + range('Opacity', 'opacity', 0.05, 1, 0.05) +
+        `<div class="tip">Draw on the canvas or right onto 3D objects. <kbd>[</kbd> <kbd>]</kbd> change size.</div>`;
+  }
+  panel.innerHTML = h;
+  bindPanel(); refreshPreview(); updateStatus();
+}
+function bindPanel() {
+  panel.querySelectorAll('[data-k]').forEach(el => {
+    const isSel = el.dataset.k.startsWith('sel.');
+    if (isSel) {
+      // live preview while dragging/typing, one undo step when the change is finished
+      const h = ev => {
+        if (!selAnn()) return;
+        let v = el.type === 'checkbox' ? el.checked : el.dataset.t === 'num' ? parseFloat(el.value) : el.value;
+        if (el.dataset.t === 'num' && isNaN(v)) return;
+        if (!panelBefore) panelBefore = snapAnns();
+        setK(el.dataset.k, v);
+        panel.querySelectorAll(`[data-k="${el.dataset.k}"]`).forEach(o => { if (o !== el && o.type !== 'checkbox') o.value = v; });
+        renderAnns();
+        if (ev.type === 'change') { commitAnnChange(panelBefore); panelBefore = null; if (el.type === 'checkbox') renderPanel(); }
+      };
+      el.addEventListener('input', h); el.addEventListener('change', h);
+      return;
+    }
+    el.addEventListener(el.type === 'checkbox' || el.tagName === 'SELECT' ? 'change' : 'input', () => {
+      let v = el.type === 'checkbox' ? el.checked : el.dataset.t === 'num' ? parseFloat(el.value) : el.value;
+      if (el.dataset.t === 'num' && isNaN(v)) return;
+      setK(el.dataset.k, v);
+      panel.querySelectorAll(`[data-k="${el.dataset.k}"]`).forEach(o => { if (o !== el && o.type !== 'checkbox') o.value = v; });
+      if (el.dataset.k === 'bg') stage.style.background = v;
+      if (el.dataset.k === 'light') applyLight();
+      if (el.type === 'color' && el.dataset.k !== 'bg') panel.querySelectorAll(`.swatches [data-arg="${el.dataset.k}"]`).forEach(b => b.classList.remove('on'));
+      if (el.type === 'checkbox' && (el.dataset.k.startsWith('num.'))) renderPanel();
+      refreshPreview(); updateStatus();
+    });
+  });
+  panel.querySelectorAll('[data-act]').forEach(el => el.addEventListener('click', () => ACT[el.dataset.act](el.dataset.arg, el.dataset.v)));
+}
+function refreshPreview() {
+  const pv = $('#preview'); if (!pv) return;
+  const c = pv.getContext('2d'); c.clearRect(0, 0, pv.width, pv.height);
+  const k = Math.min(1, 90 / (state.num.size * (state.num.style === 'plain' ? 1.2 : 1)));
+  drawNumberAt(c, pv.width / 2, pv.height / 2, state.num.next, k);
+}
+function updateNumUI() {
+  const el = panel.querySelector('input[data-k="num.next"]'); if (el) el.value = state.num.next;
+  refreshPreview(); updateStatus();
+}
+function updateStatus() {
+  $('#nextBadge').textContent = state.num.prefix + state.num.next + state.num.suffix;
+  const t = state.tool;
+  $('#sizeInfo').textContent = t === 'number' ? `Number size ${state.num.size}` : t === 'sticker' ? `Sticker size ${state.stickerSize}` : t === 'text' ? `Text size ${state.textSize}` : BRUSHES.includes(t) || t === 'shape' ? `Size ${state.size}` : '';
+}
+
+const ACT = {
+  set(k, v) {
+    const cur = getK(k), val = typeof cur === 'number' ? +v : v;
+    if (k.startsWith('sel.')) annEdit(() => setK(k, val)); else setK(k, val);
+    if (pending && k === 'shape2d') { pending = null; clearOv(); } renderPanel();
+  },
+  color(k, v) { if (k.startsWith('sel.')) annEdit(() => setK(k, v)); else setK(k, v); renderPanel(); },
+  annDel() {
+    const list = selList(); if (!list.length) return;
+    annEdit(() => { anns = anns.filter(x => !list.includes(x)); }); setSel([]); renderPanel(); drawSelection();
+    if (list.length > 1) toast(`${list.length} marks deleted (Ctrl+Z to undo).`);
+  },
+  annDup() {
+    const list = selList(), b = unionBounds(list); if (!b) return;
+    // place the copies beside the originals: right if they fit, else below, else a small offset
+    const gap = 20, bw = b.x1 - b.x0, bh = b.y1 - b.y0;
+    let dx = bw + gap, dy = 0;
+    if (b.x1 + dx > state.canvasW) { dx = 0; dy = bh + gap; if (b.y1 + dy > state.canvasH) { dx = -(bw + gap); dy = 0; if (b.x0 + dx < 0) { dx = 20; dy = 20; } } }
+    const copies = list.map(a => { const c = JSON.parse(JSON.stringify(a)); delete c._b; if (c.type === 'number') { c.x += dx; c.y += dy; } else c.pts = c.pts.map(q => ({ x: q.x + dx, y: q.y + dy })); return c; });
+    annEdit(() => copies.forEach(c => { c.id = annSeq++; anns.push(c); }));
+    setSel(copies.map(c => c.id)); renderPanel(); drawSelection();
+  },
+  annMerge() { mergeSelected(); },
+  findAll() { startFindAll(); },
+  annSplit() { startSplit(); },
+  selectAll() { ctrlPrevTool = null; if (state.tool !== 'edit') setTool('edit'); setSel(anns.map(a => a.id)); renderPanel(); drawSelection(); },
+  rotSel(_, v) { const a = selAnn(); if (canRotate(a)) annEdit(() => { a.pts = rotatePts(a.pts, +v); }); },
+  annFront() { const a = selAnn(); if (a) annEdit(() => { anns = [...anns.filter(x => x !== a), a]; }); },
+  annBack() { const a = selAnn(); if (a) annEdit(() => { anns = [a, ...anns.filter(x => x !== a)]; }); },
+  renumber() {
+    annEdit(() => { let n = state.num.start; for (const a of anns) if (a.type === 'number') { a.n = n; n += state.num.step; } state.num.next = n; });
+    updateNumUI(); renderPanel();
+  },
+  editQuick(_, list) {
+    const what = list === 'box' ? 'box line thickness' : 'number size';
+    const s = prompt(`Quick sizes for ${what} (px), separated by commas.\nLeave empty to go back to ${QUICK_DEFAULT[list].join(', ')}.`, quickSizes[list].join(', '));
+    if (s === null) return;
+    const vals = [...new Set(s.split(/[\s,;]+/).map(Number).filter(n => n > 0 && n <= 999))];
+    quickSizes[list] = vals.length ? vals.sort((a, b) => a - b) : [...QUICK_DEFAULT[list]];
+    localStorage.setItem('atlas-quick-v2', JSON.stringify(quickSizes)); renderPanel();
+  },
+  pickFolder(_, v) { pickFolder(v); },  clearFolder(_, v) { clearFolder(v); },
+  clearMarks() { if (anns.length && confirm('Delete every number and box?')) { annEdit(() => { anns = []; }); setSel([]); drawSelection(); } },
+  sticker(_, v) { state.sticker = v; renderPanel(); },
+  numReset() { const b = state.num.next, a = state.num.start; if (a === b) return; state.num.next = a; record({ undo() { state.num.next = b; updateNumUI(); }, redo() { state.num.next = a; updateNumUI(); } }); updateNumUI(); },
+  add3dCenter() { placeObject(state.kind3d, null); },
+  tcMode(_, v) { tc.setMode(v); renderPanel(); },
+  objFinish(_, v) { if (!selected) return; selected.userData.finish = v; applyFinish(selected); renderPanel(); },
+  recolor() {
+    const m = selected; if (!m) return;
+    const s = m.userData.surf, oldC = m.userData.baseColor, newC = state.objColor;
+    beginEdit(s); s.ctx.fillStyle = newC; s.ctx.fillRect(0, 0, TEX, TEX); m.userData.baseColor = newC; growAll(s); s.update();
+    endEdit(s, { undo() { m.userData.baseColor = oldC; }, redo() { m.userData.baseColor = newC; } });
+  },
+  closer() { moveZ(0.6); }, farther() { moveZ(-0.6); },
+  dup() {
+    const o = selected; if (!o) return;
+    const m = createObject(o.userData.kind, { baseColor: o.userData.baseColor, finish: o.userData.finish });
+    m.userData.surf.ctx.drawImage(o.userData.canvas, 0, 0); m.userData.tex.needsUpdate = true;
+    applyT(m, snapT(o)); m.position.x += 0.6; m.position.y -= 0.6;
+    addObject(m); record({ undo() { removeObject(m); }, redo() { addObject(m); } }); select(m);
+  },
+  del() { const m = selected; if (!m) return; removeObject(m); record({ undo() { addObject(m); }, redo() { removeObject(m); } }); },
+  resetView() { camera.position.set(0, 0, 14); orbit.target.set(0, 0, 0); camera.lookAt(0, 0, 0); orbit.update(); },
+  applySize() { const w = Math.round(state.newW), h = Math.round(state.newH); if (w >= 16 && h >= 16 && w <= 8000 && h <= 8000) { setCanvasSize(w, h, true); zoomFit(); } },
+  clearDrawing() { beginEdit(surf2d); ctx.clearRect(0, 0, c2d.width, c2d.height); growAll(surf2d); endEdit(surf2d); },
+};
+function moveZ(d) { const o = selected; if (!o) return; const b = snapT(o); o.position.z += d; const a = snapT(o); record({ undo() { applyT(o, b); }, redo() { applyT(o, a); } }); }
+
+const HEADER = {
+  newDoc() { addTab(); },
+  openImage() { imgMode = 'open'; $('#fileImg').click(); },
+  insertImage() { imgMode = 'insert'; $('#fileImg').click(); },
+  openProject() { $('#fileProj').click(); },
+  paste: pasteFromButton,
+  saveProject, exportPNG, undo, redo,
+  folders() { setTool('canvas'); },
+  zoomIn() { setZoom(state.zoom * 1.25); },
+  zoomOut() { setZoom(state.zoom / 1.25); },
+  zoomFit,
+  keys() { openKeys(); },
+};
+document.querySelectorAll('[data-h]').forEach(b => b.addEventListener('click', () => HEADER[b.dataset.h]()));
+
+// ---------------------------------------------------------------- shortcut keys (changeable, remembered on this computer)
+const shapeTool = s => () => { state.shape2d = s; if (pending) { pending = null; clearOv(); } setTool('shape'); renderPanel(); };
+function quickSize(i) {
+  const t = state.tool, list = selList();
+  if (t === 'edit' && list.length) {
+    annEdit(() => list.forEach(a => { const v = quickSizes[a.type === 'number' ? 'num' : 'box'][i]; if (v) a.size = v; }));
+    renderPanel(); return;
+  }
+  if (t === 'number') { const v = quickSizes.num[i]; if (v) state.num.size = v; }
+  else { const v = quickSizes.box[i]; if (v) state.size = v; }
+  renderPanel(); drawGhost?.();
+}
+function rotateSelected(deg) { if (state.tool !== 'edit') return; const list = selList().filter(canRotate); if (list.length) annEdit(() => list.forEach(a => { a.pts = rotatePts(a.pts, deg); })); }
+function deleteSelected() {
+  if (state.tool === 'edit' && selList().length) ACT.annDel();
+  else if (state.tool === 'select' && selected) ACT.del();
+}
+function sizeStep(d) {
+  const t = state.tool, path = t === 'number' ? 'num.size' : t === 'sticker' ? 'stickerSize' : t === 'text' ? 'textSize' : 'size';
+  const v = getK(path); setK(path, Math.max(1, Math.round(v + d * Math.max(1, v * 0.1)))); renderPanel(); drawGhost();
+}
+const SHORTCUTS = [
+  // [id, label, group, default keys, action]
+  ['tool.edit', 'Edit marks (select, move, delete)', 'Mark up tools', ['V', 'M'], () => setTool('edit')],
+  ['tool.box', 'Box', 'Mark up tools', ['B'], shapeTool('rect')],
+  ['tool.rotrect', 'Angled box', 'Mark up tools', ['G'], shapeTool('rotrect')],
+  ['tool.number', 'Number stamp', 'Mark up tools', ['N'], () => setTool('number')],
+  ['tool.text', 'Text', 'Mark up tools', ['T'], () => setTool('text')],
+  ['tool.arrow', 'Arrow', 'Mark up tools', ['A'], shapeTool('arrow')],
+  ['tool.line', 'Line', 'Mark up tools', ['L'], shapeTool('line')],
+  ['tool.ellipse', 'Circle / ellipse', 'Mark up tools', ['C'], shapeTool('ellipse')],
+  ['tool.polygon', 'Polygon', 'Mark up tools', [], shapeTool('polygon')],
+  ['tool.triangle', 'Triangle', 'Mark up tools', [], shapeTool('triangle')],
+  ['tool.star', 'Star', 'Mark up tools', [], shapeTool('star')],
+  ['tool.sticker', 'Stickers', 'Mark up tools', ['S'], () => setTool('sticker')],
+  ['tool.detect', 'Detect building (click a roof)', 'Mark up tools', ['D'], () => setTool('detect')],
+  ['tool.findAll', 'Find all roofs automatically', 'Mark up tools', ['Shift+D'], () => { if (state.tool !== 'detect') setTool('detect'); startFindAll(); }],
+  ['tool.marker', 'Marker', 'Brushes', ['K'], () => setTool('marker')],
+  ['tool.pencil', 'Pencil', 'Brushes', ['P'], () => setTool('pencil')],
+  ['tool.calligraphy', 'Calligraphy pen', 'Brushes', [], () => setTool('calligraphy')],
+  ['tool.crayon', 'Crayon', 'Brushes', [], () => setTool('crayon')],
+  ['tool.spray', 'Spray can', 'Brushes', [], () => setTool('spray')],
+  ['tool.eraser', 'Eraser', 'Brushes', ['E'], () => setTool('eraser')],
+  ['tool.fill', 'Fill', 'Brushes', ['F'], () => setTool('fill')],
+  ['tool.picker', 'Eyedropper', 'Brushes', ['I'], () => setTool('picker')],
+  ['tool.add3d', '3D shapes', '3D', [], () => setTool('add3d')],
+  ['tool.select', 'Select & move 3D', '3D', [], () => setTool('select')],
+  ['tool.view', 'Rotate view', '3D', [], () => setTool('view')],
+  ['size.1', 'Quick size 1', 'Sizes', ['1'], () => quickSize(0)],
+  ['size.2', 'Quick size 2', 'Sizes', ['2'], () => quickSize(1)],
+  ['size.3', 'Quick size 3', 'Sizes', ['3'], () => quickSize(2)],
+  ['size.4', 'Quick size 4', 'Sizes', ['4'], () => quickSize(3)],
+  ['size.down', 'Smaller', 'Sizes', ['['], () => sizeStep(-1)],
+  ['size.up', 'Bigger', 'Sizes', [']'], () => sizeStep(1)],
+  ['mark.delete', 'Delete selected', 'Selected marks', ['Delete', 'Backspace'], deleteSelected],
+  ['mark.dup', 'Copy selected (placed beside)', 'Selected marks', ['Ctrl+D'], () => { if (state.tool === 'edit') ACT.annDup(); else if (state.tool === 'select') ACT.dup(); }],
+  ['mark.all', 'Select all marks', 'Selected marks', ['Ctrl+A'], () => ACT.selectAll()],
+  ['mark.rotR', 'Rotate selected 15° right', 'Selected marks', ['R'], () => rotateSelected(15)],
+  ['mark.rotL', 'Rotate selected 15° left', 'Selected marks', ['Shift+R'], () => rotateSelected(-15)],
+  ['mark.merge', 'Merge selected boxes into one', 'Selected marks', ['J'], () => mergeSelected()],
+  ['mark.split', 'Split a box (drag a cut line across it)', 'Selected marks', ['X'], () => startSplit()],
+  ['mark.renumber', 'Renumber all numbers', 'Selected marks', [], () => ACT.renumber()],
+  ['num.reset', 'Restart numbering', 'Selected marks', [], () => ACT.numReset()],
+  ['file.png', 'Save PNG', 'File', ['Ctrl+S'], () => exportPNG()],
+  ['file.project', 'Save project', 'File', ['Ctrl+Shift+S'], () => saveProject()],
+  ['file.open', 'Open image', 'File', ['Ctrl+O'], () => HEADER.openImage()],
+  ['file.openProject', 'Open project', 'File', [], () => HEADER.openProject()],
+  ['file.insert', 'Insert image on top', 'File', [], () => HEADER.insertImage()],
+  ['edit.undo', 'Undo', 'File', ['Ctrl+Z'], () => undo()],
+  ['edit.redo', 'Redo', 'File', ['Ctrl+Y', 'Ctrl+Shift+Z'], () => redo()],
+  ['tab.new', 'New tab', 'Tabs', ['Alt+N'], () => addTab()],
+  ['tab.close', 'Close tab', 'Tabs', ['Alt+W'], () => closeTab(curDoc)],
+  ['tab.next', 'Next tab', 'Tabs', ['Alt+]', 'Alt+PageDown'], () => nextTab(1)],
+  ['tab.prev', 'Previous tab', 'Tabs', ['Alt+[', 'Alt+PageUp'], () => nextTab(-1)],
+  ['view.in', 'Zoom in', 'View', ['+', '='], () => setZoom(state.zoom * 1.25)],
+  ['view.out', 'Zoom out', 'View', ['-'], () => setZoom(state.zoom / 1.25)],
+  ['view.fit', 'Fit to window', 'View', ['0'], () => zoomFit()],
+  ['view.keys', 'Show / change shortcut keys', 'View', ['?', 'F1'], () => openKeys()],
+];
+const KEYS_STORE = 'atlas-keys-v1';
+let keyMap = {};
+function loadKeys() {
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEYS_STORE) || '{}'); } catch { }
+  keyMap = Object.fromEntries(SHORTCUTS.map(([id, , , def]) => [id, Array.isArray(saved[id]) ? saved[id] : [...def]]));
+}
+function saveKeys() {
+  const diff = {}; for (const [id, , , def] of SHORTCUTS) if (JSON.stringify(keyMap[id]) !== JSON.stringify(def)) diff[id] = keyMap[id];
+  localStorage.setItem(KEYS_STORE, JSON.stringify(diff));
+}
+loadKeys();
+// turn a key press into text like "Ctrl+Shift+S", "B", "Delete", "["
+function comboOf(e) {
+  if (['Control', 'Shift', 'Alt', 'Meta', 'AltGraph'].includes(e.key)) return null;
+  let k;
+  if (/^Key[A-Z]$/.test(e.code)) k = e.code.slice(3);
+  else if (/^Digit\d$/.test(e.code)) k = e.code.slice(5);
+  else if (/^Numpad\d$/.test(e.code)) k = e.code.slice(6);
+  else if (e.code === 'NumpadAdd') k = '+';
+  else if (e.code === 'NumpadSubtract') k = '-';
+  else if (e.key === ' ') k = 'Space';
+  else k = e.key.length === 1 ? e.key : e.key[0].toUpperCase() + e.key.slice(1);
+  const symbol = k.length === 1 && !/[A-Z0-9]/.test(k); // like [ ] + - ? : Shift is part of the character
+  return [(e.ctrlKey || e.metaKey) && 'Ctrl', e.altKey && 'Alt', e.shiftKey && !symbol && 'Shift', k].filter(Boolean).join('+');
+}
+const actionFor = combo => SHORTCUTS.find(([id]) => keyMap[id].includes(combo));
+const keyLabel = id => (keyMap[id] || [])[0] || '';
+const toolKey = id => keyLabel(id === 'shape' ? 'tool.box' : 'tool.' + id);
+// combos the browser keeps for itself
+const BROWSER_KEYS = new Set(['Ctrl+N', 'Ctrl+T', 'Ctrl+W', 'Ctrl+Shift+N', 'Ctrl+Shift+T', 'Ctrl+Shift+W', 'Ctrl+Tab', 'Ctrl+Shift+Tab', 'Alt+F4', 'Ctrl+Q']);
+const FIXED_KEYS = new Set(['Escape', 'Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Shift+ArrowLeft', 'Shift+ArrowRight', 'Shift+ArrowUp', 'Shift+ArrowDown', 'Enter', 'Ctrl+V']);
+
+// ---- the shortcut keys window
+let keyCapture = null;
+function openKeys() { renderKeys(); $('#keysModal').hidden = false; }
+function closeKeys() { keyCapture = null; $('#keysModal').hidden = true; renderTools(); }
+function renderKeys() {
+  let h = '', g = '';
+  for (const [id, label, group] of SHORTCUTS) {
+    if (group !== g) { g = group; h += `<h3>${group}</h3>`; }
+    const keys = keyMap[id], cap = keyCapture === id;
+    h += `<div class="krow${cap ? ' cap' : ''}"><span class="kl">${label}</span><span class="kk">${cap ? '<i>Press the new key… (Esc = cancel)</i>' : keys.length ? keys.map(k => `<kbd>${esc(k)}</kbd>`).join(' ') : '<span class="none">—</span>'}</span>
+      <button data-kset="${id}" title="Press a new key for this">${cap ? 'Waiting…' : 'Change'}</button><button data-kclear="${id}" title="No key for this" ${keys.length ? '' : 'disabled'}>✕</button></div>`;
+  }
+  $('#keysList').innerHTML = h;
+}
+$('#keysList').addEventListener('click', e => {
+  const s = e.target.closest('[data-kset]'), c = e.target.closest('[data-kclear]');
+  if (s) { keyCapture = keyCapture === s.dataset.kset ? null : s.dataset.kset; renderKeys(); }
+  if (c) { keyMap[c.dataset.kclear] = []; saveKeys(); renderKeys(); }
+});
+$('#keysReset').addEventListener('click', () => { if (confirm('Put every shortcut key back to the original keys?')) { localStorage.removeItem(KEYS_STORE); loadKeys(); keyCapture = null; renderKeys(); toast('Shortcut keys reset.'); } });
+$('#keysClose').addEventListener('click', closeKeys);
+$('#keysModal').addEventListener('pointerdown', e => { if (e.target.id === 'keysModal') closeKeys(); });
+// while the window is open, key presses go to it (capture phase, before the editor sees them)
+window.addEventListener('keydown', e => {
+  if ($('#keysModal').hidden) return;
+  e.stopImmediatePropagation();
+  if (!keyCapture) { if (e.key === 'Escape') { e.preventDefault(); closeKeys(); } return; }
+  e.preventDefault();
+  if (e.key === 'Escape') { keyCapture = null; renderKeys(); return; }
+  const combo = comboOf(e); if (!combo) return;
+  if (BROWSER_KEYS.has(combo)) { toast(`${combo} is kept by the browser — pick another key.`); return; }
+  if (FIXED_KEYS.has(combo)) { toast(`${combo} is already used for moving/zooming — pick another key.`); return; }
+  const other = SHORTCUTS.find(([id]) => id !== keyCapture && keyMap[id].includes(combo));
+  if (other) { keyMap[other[0]] = keyMap[other[0]].filter(k => k !== combo); toast(`${combo} moved here from "${other[1]}".`); }
+  keyMap[keyCapture] = [combo]; keyCapture = null; saveKeys(); renderKeys();
+}, true);
+
+// ---------------------------------------------------------------- keyboard
+window.addEventListener('keydown', e => {
+  const tag = e.target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if (e.key === 'Control' && !e.repeat) { ctrlEditStart(); return; }
+  const k = e.key.toLowerCase();
+  if (k === ' ') { e.preventDefault(); if (!spaceDown) { spaceDown = true; cursorBeforeSpace = stage.style.cursor; stage.style.cursor = 'grab'; } return; }
+  // fixed keys: Esc, arrows, Enter, 3D W/E/R
+  if (state.tool === 'edit' && !e.ctrlKey && !e.altKey) {
+    const list = selList();
+    if (k === 'escape') { if (splitMode) { splitMode = false; stage.style.cursor = 'default'; drawSelection(); toast('Split cancelled.'); return; } setSel([]); renderPanel(); drawSelection(); return; }
+    const mv = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k];
+    if (list.length && mv) {
+      e.preventDefault(); const s = e.shiftKey ? 10 : 1, dx = mv[0] * s, dy = mv[1] * s;
+      annEdit(() => list.forEach(a => { if (a.type === 'number') { a.x += dx; a.y += dy; } else a.pts.forEach(q => { q.x += dx; q.y += dy; }); }));
+      return;
+    }
+  }
+  if (k === 'escape') { if (pending) { pending = null; clearOv(); } else if (selected) select(null); return; }
+  if (k === 'enter' && pending?.type === 'polygon') { finishPolygon(); return; }
+  if (state.tool === 'select' && selected && !e.ctrlKey && !e.altKey && 'wer'.includes(k) && k.length === 1) { tc.setMode({ w: 'translate', e: 'rotate', r: 'scale' }[k]); renderPanel(); return; }
+  // changeable shortcut keys
+  const combo = comboOf(e); if (!combo) return;
+  let hit = actionFor(combo);
+  // Ctrl + / - / 0 zoom the picture too (instead of the whole page)
+  if (!hit && combo.startsWith('Ctrl+')) { const z = actionFor(combo.slice(5)); if (z && z[0].startsWith('view.') && z[0] !== 'view.keys') hit = z; }
+  if (hit) { e.preventDefault(); hit[4](); }
+});
+window.addEventListener('resize', () => {});
+
+// ---------------------------------------------------------------- start
+renderTools();
+setCanvasSize(state.docW, state.docH, false);
+zoomFit();
+setTool('shape');
+updateUndoUI();
+docs.push(blankDoc()); renderTabs();
+(function loop() { requestAnimationFrame(loop); if (orbit.enabled) orbit.update(); renderer.render(scene, camera); })();
+</script>
+</body>
+</html>
