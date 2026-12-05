@@ -1,7 +1,7 @@
 ﻿// ==UserScript==
 // @name         Markup Queue Auto-Pick
 // @namespace    markup-autopick
-// @version      4.9
+// @version      4.10
 // @description  Adds a "Mark up" button beside "Google Maps" that opens the Atlas markup editor for the job. Auto-clicks "+" on Markup Queue rows whose Notes contain an https link, only when no open row is already Raheel's. "Get job" in the editor: finds a person's job in progress and sends it to the editor. Refreshes without full page reload and logs every new job it sees.
 // @match        https://kensgs.azurewebsites.net/*
 // @updateURL    https://two3four.github.io/markup/markup-autopick.user.js
@@ -407,22 +407,33 @@
   }, 500);
 
   // ---- the "✏ Mark up" button beside the site's "Google Maps" button ----
+  // a labelled value on the page, e.g. the Account panel:  ADDRESS / 5500 Kaynorth Rd, Lansing, MI 48911
+  // (the label can be any element: <p class="rz-text-overline">, <label>, <span>, <th>, <dt> …)
   function pageField(re) {
-    for (const el of document.querySelectorAll('label, span, div, th, td, dt')) {
-      if (re.test(norm(el.textContent))) {
-        const box = el.parentElement && el.parentElement.querySelector('input, textarea');
-        if (box && norm(box.value)) return norm(box.value);
-        const next = el.nextElementSibling; if (next && norm(next.textContent)) return norm(next.textContent);
+    const val = n => n ? norm(n.value != null && n.value !== '' && /INPUT|TEXTAREA|SELECT/.test(n.tagName) ? n.value : n.textContent) : '';
+    for (const el of document.querySelectorAll('body *')) {
+      if (el.children.length > 1 || el.closest('.atlas-mk, #map-wrap, script, style')) continue;
+      if (!re.test(norm(el.textContent))) continue;
+      const box = el.parentElement && el.parentElement.querySelector('input, textarea');
+      if (box && norm(box.value)) return norm(box.value);
+      // the value right after the label, or after the label's box (1-2 levels up)
+      for (let p = el, up = 0; p && up < 3; p = p.parentElement, up++) {
+        for (let n = p.nextElementSibling; n; n = n.nextElementSibling) {
+          const v = val(n);
+          if (v && v.length < 200) return v;
+        }
       }
     }
     return '';
   }
   // the job's subject (building name) and address: from fields on this page if there are any, else what auto-pick last got
+  const ADDR_RE = /^(address|location|site address|property address|street address):?$/i;
   function jobName() { return pageField(/^subject:?$/i) || localStorage.getItem('map_job') || 'Job'; }
   function jobInfo() {
     const name = jobName();
-    let addr = pageField(/^(address|location|site address|property address):?$/i);
-    if (!addr || addr === name) addr = name === localStorage.getItem('map_job') ? (localStorage.getItem('map_addr') || '') : '';
+    let addr = pageField(ADDR_RE);
+    if (!addr || addr === name) addr = localStorage.getItem('map_addr_' + name.toLowerCase()) || (name === localStorage.getItem('map_job') ? (localStorage.getItem('map_addr') || '') : '');
+    if (addr) localStorage.setItem('map_addr_' + name.toLowerCase(), addr); // remembered for Get job
     return { name, addr };
   }
   const hasPencil = el => !!(el.nextElementSibling && el.nextElementSibling.classList.contains('atlas-mk'));
@@ -458,7 +469,9 @@
       b.style.cssText = 'margin-left:4px;padding:4px 8px;border:0;border-radius:4px;background:#e01b24;color:#fff;font-weight:600;cursor:pointer;vertical-align:middle';
       b.addEventListener('click', e => {
         e.preventDefault(); e.stopPropagation();
-        const job = rowInfo(siteBtn.closest('tr')) || jobInfo();
+        let job = rowInfo(siteBtn.closest('tr')) || jobInfo();
+        if (!job.addr) { const a = pageField(ADDR_RE); if (a && a !== job.name) job = { name: job.name, addr: a }; }
+        if (job.addr) { localStorage.setItem('map_addr_' + job.name.toLowerCase(), job.addr); }
         openEditor(job, null);
         addLog('MARK UP: ' + job.name + (job.addr ? '  @ ' + job.addr : '') + '  (✏ beside the architecture button)');
       });
@@ -529,7 +542,7 @@
     if (!fetchReq || !onQueuePage()) return;
     const j = findJobFor(fetchReq.who);
     if (j && j.subject) {
-      tellEditor({ type: 'atlas-job', who: fetchReq.who, rid: fetchReq.rid, job: j.subject, addr: j.addr || '' });
+      tellEditor({ type: 'atlas-job', who: fetchReq.who, rid: fetchReq.rid, job: j.subject, addr: j.addr || localStorage.getItem('map_addr_' + j.subject.toLowerCase()) || '' });
       addLog('GET JOB: sent "' + j.subject + '" (' + fetchReq.who + ') to the editor');
       status('job sent to the markup editor ✔');
       try { window.opener && window.opener.focus(); } catch (e) {}
