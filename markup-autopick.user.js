@@ -1,7 +1,7 @@
 ﻿// ==UserScript==
 // @name         Markup Queue Auto-Pick
 // @namespace    markup-autopick
-// @version      4.8
+// @version      4.9
 // @description  Adds a "Mark up" button beside "Google Maps" that opens the Atlas markup editor for the job. Auto-clicks "+" on Markup Queue rows whose Notes contain an https link, only when no open row is already Raheel's. "Get job" in the editor: finds a person's job in progress and sends it to the editor. Refreshes without full page reload and logs every new job it sees.
 // @match        https://kensgs.azurewebsites.net/*
 // @updateURL    https://two3four.github.io/markup/markup-autopick.user.js
@@ -425,13 +425,13 @@
     if (!addr || addr === name) addr = name === localStorage.getItem('map_job') ? (localStorage.getItem('map_addr') || '') : '';
     return { name, addr };
   }
+  const hasPencil = el => !!(el.nextElementSibling && el.nextElementSibling.classList.contains('atlas-mk'));
   function addMarkupButtons() {
     for (const t of document.querySelectorAll('.rz-button-text')) {
       if (norm(t.textContent).toLowerCase() !== 'google maps') continue;
-      const mapsBtn = t.closest('button, a, [role="button"]'); if (!mapsBtn || mapsBtn.dataset.atlas) continue;
-      mapsBtn.dataset.atlas = '1';
+      const mapsBtn = t.closest('button, a, [role="button"]'); if (!mapsBtn || hasPencil(mapsBtn)) continue;
       const b = document.createElement('button');
-      b.type = 'button'; b.textContent = '✏ Mark up';
+      b.type = 'button'; b.className = 'atlas-mk'; b.textContent = '✏ Mark up';
       b.title = 'Open this job in the Atlas markup editor (with its Google Maps link)';
       b.style.cssText = 'margin-left:6px;padding:6px 12px;border:0;border-radius:4px;background:#e01b24;color:#fff;font-weight:600;cursor:pointer';
       b.addEventListener('click', e => {
@@ -451,10 +451,9 @@
     // It never clicks the site's own button: the job and address are read from the row (or the page).
     for (const icon of document.querySelectorAll('i.rzi, i.rz-button-icon-left')) {
       if (norm(icon.textContent).toLowerCase() !== 'architecture') continue;
-      const siteBtn = icon.closest('button, a, [role="button"]') || icon; if (siteBtn.dataset.atlas) continue;
-      siteBtn.dataset.atlas = '1';
+      const siteBtn = icon.closest('button, a, [role="button"]') || icon; if (hasPencil(siteBtn)) continue;
       const b = document.createElement('button');
-      b.type = 'button'; b.textContent = '✏';
+      b.type = 'button'; b.className = 'atlas-mk'; b.textContent = '✏';
       b.title = 'Open this job in the Atlas markup editor';
       b.style.cssText = 'margin-left:4px;padding:4px 8px;border:0;border-radius:4px;background:#e01b24;color:#fff;font-weight:600;cursor:pointer;vertical-align:middle';
       b.addEventListener('click', e => {
@@ -484,6 +483,7 @@
   addMarkupButtons();
   new MutationObserver(() => { clearTimeout(addMarkupButtons._t); addMarkupButtons._t = setTimeout(addMarkupButtons, 150); })
     .observe(document.body, { childList: true, subtree: true });
+  setInterval(addMarkupButtons, 1000);
 
   // ---- "Get job" from the markup editor ----
   // The editor opens this page as  MarkupQueue#atlas-fetch=<name>&sig=<signature made with the code>.
