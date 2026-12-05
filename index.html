@@ -11,6 +11,15 @@ header{display:flex;align-items:center;gap:6px;padding:6px 10px;background:#2627
 header .brand{font-weight:700;margin-right:10px;font-size:15px}
 header .sep{width:1px;height:24px;background:#3c3d45;margin:0 4px}
 header .grow{flex:1}
+#jobBar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:7px 12px;background:#123a5c;border-bottom:1px solid #1f5a8a;font-size:14px}
+#jobBar[hidden]{display:none}
+#jobBar .job{font-weight:700}
+#jobBar .step{color:#cfe6ff}
+#jobBar .step.done{color:#8fd19e;text-decoration:line-through}
+#jobBar a.maps{background:#1a73e8;color:#fff;text-decoration:none;padding:5px 12px;border-radius:6px;font-weight:600}
+#jobBar a.maps:hover{background:#1765cc}
+#jobBar kbd{background:#0b2740;border:1px solid #3a6f9c;border-radius:4px;padding:0 5px;font:12px Consolas,monospace}
+#jobBar .x{margin-left:auto;background:none;border:0;color:#cfe6ff;font-size:18px;cursor:pointer}
 button{background:#33343b;color:inherit;border:1px solid #43444c;border-radius:6px;padding:6px 10px;cursor:pointer;font:inherit}
 button:hover{background:#3e3f48}
 button.on{background:#2f66d0;border-color:#5b8ef2}
@@ -104,6 +113,7 @@ kbd{display:inline-block;min-width:18px;padding:1px 6px;background:#33343b;borde
   <span class="grow"></span>
   <button data-h="keys" title="See and change the shortcut keys (?)">⌨️ Shortcuts</button>
 </header>
+<div id="jobBar" hidden></div>
 <div id="docTabs"></div>
 <div id="keysModal" hidden><div id="keysBox">
   <div class="hd"><b>⌨️ Shortcut keys</b><button id="keysReset">Reset all</button><button id="keysClose" class="on">Done</button></div>
@@ -1537,7 +1547,8 @@ window.addEventListener('beforeunload', e => { if (docs.length > 1 || docBusy())
 async function usePastedPicture(blob) {
   const img = await loadImg(URL.createObjectURL(blob));
   const d = new Date(), pad2 = n => String(n).padStart(2, '0');
-  const name = `pasted-${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}`;
+  const name = job ? job.file : `pasted-${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}`;
+  if (job) jobStep(2);
   const busy = state.hasPicture || anns.length || undoStack.length;
   if (!busy) { openPicture(img, name); toast('Pasted picture opened. Ready to mark up.'); return; }
   if (confirm('Open the pasted picture in a new tab?\n\nOK = new tab (this markup stays open in its own tab)\nCancel = place the picture on top of this markup')) {
@@ -2124,6 +2135,38 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('resize', () => {});
 
+// ---------------------------------------------------------------- job link
+// The queue page opens the editor as  .../markup/#job=<job name>&maps=<Google Maps link>  (or &addr=<address>).
+// Everything after # stays in the browser: it is never sent to the web server.
+let job = null;
+const MAPS_HOSTS = /^(www\.)?google\.[a-z.]+$|^maps\.google\.[a-z.]+$|^maps\.app\.goo\.gl$|^goo\.gl$/i;
+function safeMapsLink(u) {
+  try { const x = new URL(u); return x.protocol === 'https:' && MAPS_HOSTS.test(x.hostname) && (x.hostname.includes('goo.gl') || /\/maps/.test(x.pathname) || x.hostname.startsWith('maps.')) ? x.href : null; } catch { return null; }
+}
+function readJob() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  const name = (p.get('job') || '').trim(), addr = (p.get('addr') || '').trim();
+  let maps = p.get('maps') ? safeMapsLink(p.get('maps')) : null;
+  if (!maps && addr) maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addr);
+  if (!name && !maps) { job = null; $('#jobBar').hidden = true; return; }
+  const title = name || addr || 'Job';
+  job = { name: title, maps, file: title.replace(/[\\/:*?"<>|#]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'markup' };
+  const bar = $('#jobBar'); bar.textContent = '';
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  bar.append(el('span', '', '📍'), el('span', 'job', title));
+  if (maps) {
+    const a = el('a', 'maps', '1. Open in Google Maps'); a.href = maps; a.target = '_blank'; a.rel = 'noopener';
+    a.addEventListener('click', () => jobStep(1)); bar.append(a);
+  }
+  const s2 = el('span', 'step'); s2.dataset.step = '2';
+  s2.append((maps ? '2. ' : '') + 'Take a screenshot (', el('kbd', '', 'Win+Shift+S'), '), then press ', el('kbd', '', 'Ctrl+V'), ' here');
+  const x = el('button', 'x', '×'); x.title = 'Hide this bar'; x.onclick = () => { bar.hidden = true; };
+  bar.append(s2, x); bar.hidden = false;
+  document.title = title + ' · Atlas Geo Mapping Markup Editor';
+}
+function jobStep(n) { const e = $('#jobBar .step[data-step="' + n + '"]'); if (e) e.classList.add('done'); }
+window.addEventListener('hashchange', readJob);
+
 // ---------------------------------------------------------------- start
 renderTools();
 setCanvasSize(state.docW, state.docH, false);
@@ -2131,6 +2174,7 @@ zoomFit();
 setTool('shape');
 updateUndoUI();
 docs.push(blankDoc()); renderTabs();
+readJob();
 (function loop() { requestAnimationFrame(loop); if (orbit.enabled) orbit.update(); renderer.render(scene, camera); })();
 </script>
 </body>
