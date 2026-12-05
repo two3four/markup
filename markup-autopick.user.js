@@ -1,0 +1,469 @@
+﻿// ==UserScript==
+// @name         Markup Queue Auto-Pick
+// @namespace    markup-autopick
+// @version      4.4
+// @description  Adds a "Mark up" button beside "Google Maps" that opens the Atlas markup editor for the job. Auto-clicks "+" on Markup Queue rows whose Notes contain an https link, only when no open row already has the picker's name (default Raheel; changing it needs the code). Refreshes without full page reload and logs every new job it sees.
+// @match        https://kensgs.azurewebsites.net/*
+// @updateURL    https://two3four.github.io/markup/markup-autopick.user.js
+// @downloadURL  https://two3four.github.io/markup/markup-autopick.user.js
+// @grant        none
+// @run-at       document-start
+// ==/UserScript==
+
+(function () {
+  'use strict';
+
+  // ---- know when the site is really "live" ----
+  // After a page load the table is shown BEFORE the site's live connection (WebSocket) is up.
+  // Clicks in that time do nothing, and menu clicks cause full page reloads. So: watch the WebSocket.
+  const pageStart = Date.now();
+  let wsOpen = false, wsSince = 0;
+  try {
+    const W = window.WebSocket;
+    const Hooked = function (...args) {
+      const ws = new W(...args);
+      ws.addEventListener('open', () => { wsOpen = true; wsSince = Date.now(); });
+      ws.addEventListener('close', () => { wsOpen = false; });
+      return ws;
+    };
+    Hooked.prototype = W.prototype;
+    ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'].forEach(k => { Hooked[k] = W[k]; });
+    window.WebSocket = Hooked;
+  } catch (e) {}
+  // live = WebSocket open for 0.6 s (or, if no WebSocket was ever seen, 8 s after load)
+  const siteLive = () => (wsOpen && Date.now() - wsSince > 600) || (!wsSince && Date.now() - pageStart > 8000);
+
+  // ---- "Mark up" button: catch the Google Maps link the site opens, send it to the markup editor ----
+  const EDITOR_URL = 'https://two3four.github.io/markup/';
+  const isMaps = u => /^https:\/\/(www\.google\.[a-z.]+\/maps|maps\.google\.|maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(String(u || ''));
+  let grab = null; // { job, until } while a Mark up click waits for the site to open Google Maps
+  function openEditor(job, maps) {
+    const url = EDITOR_URL + '#job=' + encodeURIComponent(job || 'Job') + (maps ? '&maps=' + encodeURIComponent(maps) : '');
+    return origOpen.call(window, url, 'atlas-markup-editor'); // one editor tab, reused for every job
+  }
+  const origOpen = window.open;
+  window.open = function (url, ...rest) {
+    const u = url == null ? '' : String(url);
+    if (isMaps(u)) {
+      localStorage.setItem('map_lastmaps', u);
+      if (grab && Date.now() < grab.until) { const g = grab; grab = null; return openEditor(g.job, u); }
+    }
+    return origOpen.call(window, url, ...rest);
+  };
+  // links (<a href=google maps>) too
+  document.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('a[href]');
+    if (a && isMaps(a.href)) {
+      localStorage.setItem('map_lastmaps', a.href);
+      if (grab && Date.now() < grab.until) { const g = grab; grab = null; e.preventDefault(); e.stopPropagation(); openEditor(g.job, a.href); }
+    }
+  }, true);
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', main);
+  else main();
+
+  function main() {
+
+  // ---------- SETTINGS ----------
+  const DEFAULT_NAME = 'raheel';  // lowercase; any open row with this name blocks picking
+  const NAME_CODE_SHA = '03bcf0dd76886b4efb6bc33066b9d08045dbd0f00a0aa8eea086f66a74746148'; // fingerprint of the code that unlocks the name
+  let MY_NAME = (localStorage.getItem('map_name') || DEFAULT_NAME).toLowerCase();
+  const REFRESH_MODE = 'nav';     // 'nav'  = jump to "My Markup Queue" and back (forces the server to reload the list)
+                                  // 'flip' = flip Show Completed on/off (lighter, but may not fetch new jobs)
+  const REFRESH_MS   = 1000;      // how often to refresh
+  const LINK_RE      = /https?:\/\/|kensgs\.|kensjobfiles\./i; // Notes count as a link job if they contain any of these
+  const PICK         = 'oldest';  // 'oldest' (bottom of list) or 'newest' (top)
+  const LOCK_MS      = 15000;     // after a pick, wait this long before picking again
+  // ------------------------------
+
+  const KEY_ON = 'map_on', KEY_LOCK = 'map_lock', KEY_SEEN = 'map_seen', KEY_LOG = 'map_log';
+  let on = localStorage.getItem(KEY_ON) !== '0';
+  let busy = false;
+  let lastTableAt = 0;
+
+  const onQueuePage = () => /\/MarkupQueue/i.test(location.pathname);
+  const norm = s => (s || '').replace(/\s+/g, ' ').trim();
+  const now = () => new Date().toLocaleTimeString();
+
+  // ---- badge (click = ON/OFF) + LOG button ----
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'position:fixed;bottom:12px;right:12px;z-index:99999;display:flex;gap:6px;font:13px/1.3 Segoe UI,sans-serif';
+  const badge = document.createElement('div');
+  badge.style.cssText = 'padding:8px 12px;border-radius:8px;color:#fff;cursor:pointer;box-shadow:0 2px 8px #0005;max-width:340px';
+  badge.title = 'Click to turn auto-pick on/off';
+  badge.onclick = () => { on = !on; localStorage.setItem(KEY_ON, on ? '1' : '0'); status(on ? 'Turned ON' : 'Turned OFF'); };
+  const logBtn = document.createElement('div');
+  logBtn.textContent = 'LOG';
+  logBtn.style.cssText = 'padding:8px 10px;border-radius:8px;background:#1565c0;color:#fff;cursor:pointer;box-shadow:0 2px 8px #0005';
+  logBtn.title = 'Show new jobs seen and who had them';
+  logBtn.onclick = () => {
+    const log = JSON.parse(localStorage.getItem(KEY_LOG) || '[]');
+    const cell = localStorage.getItem('map_lastcell');
+    const text = (log.length ? log.slice(-25).reverse().join('\n') : 'No new jobs seen yet.') +
+                 (cell ? '\n\n--- last "+" cell code (copied to clipboard) ---\n' + cell : '');
+    if (cell) { try { navigator.clipboard.writeText(cell); } catch (e) {} }
+    alert(text);
+    if ((log.length || cell) && confirm('Clear the log?')) {
+      localStorage.removeItem(KEY_LOG);
+      localStorage.removeItem('map_lastcell');
+    }
+  };
+  // name button: shows whose jobs block picking; changing it needs the code
+  const nameBtn = document.createElement('div');
+  nameBtn.style.cssText = 'padding:8px 10px;border-radius:8px;background:#455a64;color:#fff;cursor:pointer;box-shadow:0 2px 8px #0005';
+  nameBtn.title = 'Picker name: an open job with this name stops auto-pick. Click to change (code needed).';
+  const showName = () => { nameBtn.textContent = '👤 ' + MY_NAME.replace(/\b\w/g, c => c.toUpperCase()); };
+  showName();
+  const sha256 = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('');
+  nameBtn.onclick = async () => {
+    const code = prompt('Enter the code to change the picker name:');
+    if (code === null) return;
+    if (await sha256(code.trim()) !== NAME_CODE_SHA) { alert('Wrong code. The name was not changed.'); return; }
+    const n = prompt('Picker name (as it shows in the Markup Person column):', MY_NAME);
+    if (n === null) return;
+    const v = norm(n).toLowerCase();
+    if (v.length < 3) { alert('The name needs at least 3 letters. Not changed.'); return; }
+    MY_NAME = v; localStorage.setItem('map_name', v); showName();
+    addLog('NAME changed to: ' + v); status('name set to ' + v);
+  };
+  wrap.append(nameBtn, logBtn, badge);
+  document.body.appendChild(wrap);
+  function status(msg) {
+    badge.style.background = on ? '#2e7d32' : '#757575';
+    badge.textContent = (on ? 'AUTO-PICK ON — ' : 'AUTO-PICK OFF — ') + msg;
+  }
+  function addLog(line) {
+    const log = JSON.parse(localStorage.getItem(KEY_LOG) || '[]');
+    log.push(now() + '  ' + line);
+    localStorage.setItem(KEY_LOG, JSON.stringify(log.slice(-100)));
+    console.log('[auto-pick]', line);
+  }
+
+  // ---- sidebar links + Show Completed switch ----
+  function link(text) {
+    return [...document.querySelectorAll('a')].find(a => norm(a.textContent).toLowerCase() === text.toLowerCase());
+  }
+  function findToggle() {
+    const labels = [...document.querySelectorAll('label, span, div, p')]
+      .filter(el => /^show completed$/i.test(norm(el.textContent)));
+    for (const lab of labels) {
+      let box = lab.parentElement;
+      for (let i = 0; i < 3 && box; i++, box = box.parentElement) {
+        const sw = box.querySelector('input[type="checkbox"], [role="switch"], .rz-switch, .form-switch input, .switch');
+        if (sw) return sw;
+      }
+    }
+    return null;
+  }
+  function toggleIsOn(sw) {
+    // Radzen switch: the visible state is the "rz-switch-checked" class (hidden input can be stale)
+    const rz = sw.classList.contains('rz-switch') ? sw : sw.closest('.rz-switch');
+    if (rz) return rz.classList.contains('rz-switch-checked');
+    if (sw.matches('input')) return sw.checked;
+    if (sw.getAttribute('aria-checked') != null) return sw.getAttribute('aria-checked') === 'true';
+    const inner = sw.querySelector('input[type="checkbox"]');
+    if (inner) return inner.checked;
+    return /checked|active|\bon\b/i.test(sw.className);
+  }
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  async function waitFor(fn, ms) {
+    const end = Date.now() + ms;
+    while (Date.now() < end) { if (fn()) return true; await wait(50); }
+    return false;
+  }
+
+  // wait until the page stops changing (Blazor draws the table in several passes)
+  let lastMutation = Date.now();
+  new MutationObserver(() => { lastMutation = Date.now(); }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+  async function waitStable(quietMs, maxMs) {
+    const end = Date.now() + maxMs;
+    while (Date.now() < end && Date.now() - lastMutation < quietMs) await wait(30);
+  }
+
+  let lastRefreshEnd = 0;
+  const GAP_MS = 400; // time the script gets to read and click between refreshes
+
+  async function refreshTable() {
+    // NO page jumps while a click is being processed: jumping away cancels the pick on the server
+    if (!on || busy || pending || !onQueuePage()) return;
+    if (!siteLive()) return;                   // menu clicks before the site is live = full page reloads
+    if (Date.now() - lastRefreshEnd < GAP_MS) return;
+    busy = true;
+    try {
+      const away = link('My Markup Queue'), back = link('Markup Queue');
+      if (REFRESH_MODE === 'nav' && away && back) {
+        away.click();
+        await waitFor(() => !onQueuePage(), 1500);
+        await wait(30);
+        (link('Markup Queue') || back).click();
+        await waitFor(() => onQueuePage() && document.querySelector('table tbody tr'), 4000);
+        await waitStable(150, 2000); // let the rows (and their "+" buttons) finish drawing
+      } else {
+        const sw = findToggle();
+        if (!sw) { status('Show Completed switch not found'); return; }
+        if (!toggleIsOn(sw)) sw.click();
+        await wait(400);
+        const sw2 = findToggle();
+        if (sw2 && toggleIsOn(sw2)) sw2.click();
+        await wait(300);
+      }
+    } finally {
+      busy = false;
+      lastRefreshEnd = Date.now();
+      scan();
+    }
+  }
+
+  // ---- table reading ----
+  function findColumns(table) {
+    for (const tr of table.querySelectorAll('tr')) {
+      const cells = [...tr.children].map(c => norm(c.textContent));
+      const idx = re => cells.findIndex(t => re.test(t));
+      const col = { notes: idx(/^notes$/i), person: idx(/markup\s*per/i), created: idx(/^created/i), subject: idx(/^subject/i), done: idx(/^completed$/i), doneAt: idx(/markup\s*complete/i), header: tr };
+      if (col.notes >= 0 && col.person >= 0) return col;
+    }
+    return null;
+  }
+  // icon words that Radzen / Material icons render as text (e.g. <i class="rzi">add</i>)
+  const PLUS_WORDS = /^(\+|plus|add_task|add\w*|\w*_add)$/i; // this site shows the "add_task" icon
+  function findPlus(cell) {
+    // 1) the real button whose icon is "add_task" (this is what the site listens to)
+    for (const b of cell.querySelectorAll('button, a, [role="button"]')) {
+      if (PLUS_WORDS.test(norm(b.textContent))) return b;
+    }
+    // 2) an icon -> its button
+    for (const el of cell.querySelectorAll('i, svg')) {
+      if (PLUS_WORDS.test(norm(el.textContent))) return el.closest('button, a, [role="button"]') || el;
+    }
+    for (const el of cell.querySelectorAll('button, a, [role="button"], i, svg')) {
+      const t = norm(el.textContent);
+      const cls = (el.getAttribute('class') || '').toLowerCase();
+      if (PLUS_WORDS.test(t) || /plus|\badd\b|add-|-add/.test(cls)) return el.closest('button, a, [role="button"]') || el;
+    }
+    // fallback: no person name in the cell, but there is something clickable -> that is the "+"
+    const txt = norm(cell.textContent);
+    if (!txt || PLUS_WORDS.test(txt)) {
+      const btn = cell.querySelector('button, a, [role="button"], [onclick], i, svg');
+      if (btn) return btn.closest('button, a, [role="button"]') || btn;
+    }
+    return null;
+  }
+
+  // full mouse sequence, like a real click
+  function realClick(el) {
+    const r = el.getBoundingClientRect();
+    const o = { bubbles: true, cancelable: true, view: window, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0 };
+    el.dispatchEvent(new PointerEvent('pointerdown', o));
+    el.dispatchEvent(new MouseEvent('mousedown', o));
+    el.dispatchEvent(new PointerEvent('pointerup', o));
+    el.dispatchEvent(new MouseEvent('mouseup', o));
+    el.click();
+  }
+
+  // the Markup Person cell of a job row right now
+  function cellFor(key) {
+    for (const table of document.querySelectorAll('table')) {
+      const col = findColumns(table);
+      if (!col || col.created < 0 || col.subject < 0) continue;
+      for (const tr of table.querySelectorAll('tr')) {
+        const cells = tr.children;
+        if (cells.length <= Math.max(col.person, col.created, col.subject)) continue;
+        const k = norm(cells[col.created].textContent) + ' | ' + norm(cells[col.subject].textContent);
+        if (k === key) return cells[col.person];
+      }
+    }
+    return null;
+  }
+
+  // everything inside the "+" cell we can click, best first
+  function clickTargets(cell, first) {
+    const list = [];
+    const add = el => { if (el && !list.includes(el)) list.push(el); };
+    add(first);
+    if (first) add(first.closest('button, a, [role="button"]'));
+    cell.querySelectorAll('button, a, [role="button"], [onclick], i, svg, span, div').forEach(add);
+    add(cell);
+    return list;
+  }
+
+  // a pick in progress: keep clicking until the row shows Raheel or someone else
+  let pending = null; // { key, tries, at }
+  // the server can be slow: give each click 1.5 s to show "Raheel" before clicking again
+  // the first click often doesn't stick, the 2nd does -> 2nd click after 0.3 s, later ones after 1.5 s
+  const MAX_TRIES = 4, RETRY_MS = 1500, FIRST_RETRY_MS = 300, PENDING_MAX_MS = 6000;
+  // a full page reload makes the "+" clickable again, so use it when clicks don't stick
+  let reloading = false;
+  function hardReload(why) {
+    if (reloading) return;
+    reloading = true; on = false; // stop this page from clicking again while it unloads
+    addLog('RELOAD: ' + why);
+    pending = null;
+    status('reloading page…');
+    location.reload();
+  }
+  function checkPending() {
+    const cell = cellFor(pending.key);
+    const who = cell ? norm(cell.textContent) : '';
+    if (who.toLowerCase().includes(MY_NAME)) {
+      localStorage.setItem('map_job', pending.key.split(' | ').slice(1).join(' | '));
+      addLog('CONFIRMED: ' + pending.key + '  (after ' + pending.tries + ' click' + (pending.tries > 1 ? 's' : '') + ')');
+      pending = null; return status('GOT IT ✔');
+    }
+    if (!cell) return status('checking (page refreshing)…'); // row not drawn yet during a refresh
+    if (who && !PLUS_WORDS.test(who) && /[a-z]{3}/i.test(who)) {
+      addLog('LOST: ' + pending.key + '  →  ' + who);
+      pending = null; return status('lost it to ' + (who || 'someone'));
+    }
+    if (Date.now() - pending.at < (pending.tries === 1 ? FIRST_RETRY_MS : RETRY_MS)) return status('clicked, checking…');
+    if (pending.tries >= MAX_TRIES) {
+      return hardReload(pending.key + '  + still there after ' + pending.tries + ' clicks');
+    }
+    // retry on the real button again (fresh copy), not on wrapper spans
+    const t = findPlus(cell) || clickTargets(cell, null)[0];
+    realClick(t);
+    pending.tries++; pending.at = Date.now();
+    addLog('RETRY ' + pending.tries + ': clicked <' + t.tagName.toLowerCase() + ' class="' + (t.getAttribute('class') || '') + '">');
+    status('retrying click ' + pending.tries + '…');
+  }
+
+  function scan() {
+    if (!onQueuePage()) return;
+    if (!on) return status('idle');
+    if (busy) return;
+
+    const rc = document.getElementById('components-reconnect-modal');
+    if (rc && /failed|rejected/i.test(rc.className)) { status('connection lost, reloading…'); location.reload(); return; }
+
+    // Show Completed is not touched or checked any more: completed rows are skipped one by one below
+
+    const seen = JSON.parse(localStorage.getItem(KEY_SEEN) || '{}');
+    const firstRun = Object.keys(seen).length === 0;
+    let mine = false, sawTable = false, seenChanged = false;
+    let nRows = 0, nOpen = 0, nLink = 0, nPlus = 0, mineWho = '';
+    const candidates = [];
+
+    for (const table of document.querySelectorAll('table')) {
+      const col = findColumns(table);
+      if (!col) continue;
+      sawTable = true;
+      for (const tr of table.querySelectorAll('tr')) {
+        if (tr === col.header) continue;
+        const cells = tr.children;
+        if (cells.length <= Math.max(col.notes, col.person)) continue;
+        const notes   = norm(cells[col.notes].textContent);
+        const person  = norm(cells[col.person].textContent);
+        const created = col.created >= 0 ? norm(cells[col.created].textContent) : '';
+        const subject = col.subject >= 0 ? norm(cells[col.subject].textContent) : '';
+        if (!created && !subject) continue;
+        nRows++;
+
+        // skip rows already marked Completed (even if the page shows them by mistake)
+        if (col.done >= 0) {
+          const dc = cells[col.done];
+          const sw = dc && dc.querySelector('input[type="checkbox"], [role="switch"], .rz-switch, .switch');
+          if (sw && toggleIsOn(sw)) continue;
+        }
+        // also completed if the "Markup Completed" column has a date/time in it
+        if (col.doneAt >= 0 && cells[col.doneAt] && /\d/.test(norm(cells[col.doneAt].textContent))) continue;
+
+        // log every job the first time we see it, with who had it at that moment
+        const key = created + ' | ' + subject;
+        if (!seen[key]) {
+          seen[key] = 1; seenChanged = true;
+          if (!firstRun) {
+            const isLink = LINK_RE.test(notes);
+            addLog('NEW: ' + key + '  →  ' + (person || '(empty)') + (isLink ? '  [link]' : '') +
+                   '  plusFound=' + !!findPlus(cells[col.person]));
+            // save the Markup Person cell's code so we can see exactly what the "+" is
+            if (!person || !/[a-z]{3}/i.test(person)) {
+              localStorage.setItem('map_lastcell', cells[col.person].outerHTML.slice(0, 1500));
+            }
+          }
+        }
+
+        nOpen++;
+        if (person.toLowerCase().includes(MY_NAME)) { mine = true; mineWho = subject.slice(0, 25); }
+        const plusHere = findPlus(cells[col.person]);
+        if (plusHere) nPlus++;
+        if (LINK_RE.test(notes)) {
+          nLink++;
+          if (plusHere) candidates.push({ plus: plusHere, key });
+        }
+      }
+    }
+    if (seenChanged) localStorage.setItem(KEY_SEEN, JSON.stringify(seen));
+    // diagnostics shown in the green box: rows read / open rows / link rows / "+" found / who blocked
+    const diag = 'rows ' + nRows + ', open ' + nOpen + ', link ' + nLink + ', + ' + nPlus + ', link+ ' + candidates.length +
+                 (mineWho ? ', mine: ' + mineWho : '');
+
+    if (!sawTable) return status('table not found yet…');
+    lastTableAt = Date.now();
+    if (!siteLive()) return status('waiting for site to connect…  [' + diag + ']');
+    if (pending) return checkPending();
+    if (mine) return status(MY_NAME.replace(/\b\w/g, c => c.toUpperCase()) + ' already has one — not picking  [' + diag + ']');
+
+    if (candidates.length) {
+      const c = PICK === 'oldest' ? candidates[candidates.length - 1] : candidates[0];
+      realClick(c.plus);
+      pending = { key: c.key, tries: 1, at: Date.now(), start: Date.now() };
+      addLog('PICKED: ' + c.key + '  clicked <' + c.plus.tagName.toLowerCase() + ' class="' + (c.plus.getAttribute('class') || '') + '">');
+      status('PICKED — checking…');
+      setTimeout(scan, FIRST_RETRY_MS + 20);
+      return;
+    }
+    status('watching — nothing to pick  [' + diag + ']');
+  }
+
+  // watchdog: never stay stuck
+  setInterval(() => {
+    if (!on || !onQueuePage()) return;
+    if (pending && Date.now() - pending.start > PENDING_MAX_MS) return hardReload('stuck checking ' + pending.key);
+    if (lastTableAt && !busy && Date.now() - lastTableAt > 15000) hardReload('no table update for 15 s');
+  }, 500);
+
+  // ---- the "✏ Mark up" button beside the site's "Google Maps" button ----
+  function jobName() {
+    // the job's subject: from a field on this page if there is one, else the job auto-pick last got
+    for (const el of document.querySelectorAll('label, span, div, th, td')) {
+      if (/^subject:?$/i.test(norm(el.textContent))) {
+        const box = el.parentElement && el.parentElement.querySelector('input, textarea');
+        if (box && norm(box.value)) return norm(box.value);
+        const next = el.nextElementSibling; if (next && norm(next.textContent)) return norm(next.textContent);
+      }
+    }
+    return localStorage.getItem('map_job') || 'Job';
+  }
+  function addMarkupButtons() {
+    for (const t of document.querySelectorAll('.rz-button-text')) {
+      if (norm(t.textContent).toLowerCase() !== 'google maps') continue;
+      const mapsBtn = t.closest('button, a, [role="button"]'); if (!mapsBtn || mapsBtn.dataset.atlas) continue;
+      mapsBtn.dataset.atlas = '1';
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = '✏ Mark up';
+      b.title = 'Open this job in the Atlas markup editor (with its Google Maps link)';
+      b.style.cssText = 'margin-left:6px;padding:6px 12px;border:0;border-radius:4px;background:#e01b24;color:#fff;font-weight:600;cursor:pointer';
+      b.addEventListener('click', e => {
+        e.preventDefault(); e.stopPropagation();
+        const job = jobName();
+        if (mapsBtn.tagName === 'A' && isMaps(mapsBtn.href)) { openEditor(job, mapsBtn.href); addLog('MARK UP: ' + job + '  (link)'); return; }
+        grab = { job, until: Date.now() + 5000 };
+        realClick(mapsBtn); // the site works out the Maps link and calls window.open -> caught above
+        addLog('MARK UP: ' + job + '  (asked the site for the Maps link)');
+        setTimeout(() => { // the site never opened Maps (or opened it another way): open the editor anyway
+          if (grab) { grab = null; openEditor(job, null); addLog('MARK UP: no Maps link caught, editor opened without it'); }
+        }, 5000);
+      });
+      mapsBtn.after(b);
+    }
+  }
+  addMarkupButtons();
+  new MutationObserver(() => { clearTimeout(addMarkupButtons._t); addMarkupButtons._t = setTimeout(addMarkupButtons, 150); })
+    .observe(document.body, { childList: true, subtree: true });
+
+  status('starting…');
+  setInterval(refreshTable, REFRESH_MS);
+  setInterval(scan, 500);
+  new MutationObserver(() => { clearTimeout(scan._t); scan._t = setTimeout(scan, 80); })
+    .observe(document.body, { childList: true, subtree: true });
+  } // end main
+})();
