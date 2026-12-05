@@ -1,7 +1,7 @@
 ﻿// ==UserScript==
 // @name         Markup Queue Auto-Pick
 // @namespace    markup-autopick
-// @version      4.11
+// @version      4.12
 // @description  Adds a "Mark up" button beside "Google Maps" that opens the Atlas markup editor for the job. Auto-clicks "+" on Markup Queue rows whose Notes contain an https link, only when no open row is already Raheel's. "Get job" in the editor: finds a person's job in progress and sends it to the editor. Refreshes without full page reload and logs every new job it sees.
 // @match        https://kensgs.azurewebsites.net/*
 // @updateURL    https://two3four.github.io/markup/markup-autopick.user.js
@@ -469,26 +469,53 @@
       });
       mapsBtn.after(b);
     }
-    // the "architecture" icon button (e.g. in a job row): a ✏ beside it opens that job in the editor.
-    // It never clicks the site's own button: the job and address are read from the row (or the page).
+    // the "architecture" (Add Markups) button in a queue row: a ✏ beside it opens that job in the editor.
+    // The row has no address, so the ✏ opens the site's screen for that job and reads ADDRESS there.
     for (const icon of document.querySelectorAll('i.rzi, i.rz-button-icon-left')) {
       if (norm(icon.textContent).toLowerCase() !== 'architecture') continue;
+      if (!icon.closest('tr') || icon.closest('nav, aside, .rz-sidebar, .rz-panel-menu')) continue; // rows only, not the side menu
       const siteBtn = icon.closest('button, a, [role="button"]') || icon; if (hasPencil(siteBtn)) continue;
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'atlas-mk'; b.textContent = '✏';
       b.title = 'Open this job in the Atlas markup editor';
       b.style.cssText = 'margin-left:4px;padding:4px 8px;border:0;border-radius:4px;background:#e01b24;color:#fff;font-weight:600;cursor:pointer;vertical-align:middle';
-      b.addEventListener('click', e => {
+      b.addEventListener('click', async e => {
         e.preventDefault(); e.stopPropagation();
-        let job = rowInfo(siteBtn.closest('tr')) || jobInfo();
-        if (!job.addr) { const a = pageField(ADDR_RE); if (a && a !== job.name) job = { name: job.name, addr: a }; }
-        if (job.addr) { localStorage.setItem('map_addr_' + job.name.toLowerCase(), job.addr); }
-        openEditor(job, null);
-        addLog('MARK UP: ' + job.name + (job.addr ? '  @ ' + job.addr : '') + '  (✏ beside the architecture button)');
+        const row = rowInfo(siteBtn.closest('tr')) || jobInfo();
+        const known = row.addr || localStorage.getItem('map_addr_' + row.name.toLowerCase()) || '';
+        // open the editor now (a window opened later would be blocked as a pop-up), then add the address
+        const w = openEditor({ name: row.name, addr: known }, null);
+        if (known) { addLog('MARK UP: ' + row.name + '  @ ' + known); return; }
+        b.textContent = '⏳'; b.disabled = true;
+        const before = pageField(ADDR_RE), t0 = Date.now();
+        realClick(siteBtn); // the site's screen for this job shows the Account panel with ADDRESS
+        let got = null;
+        while (!got && Date.now() - t0 < 10000) {
+          await new Promise(r => setTimeout(r, 300));
+          const a = pageField(ADDR_RE), n = panelName();
+          if (a && (a !== before || sameName(n, row.name))) got = { name: n || row.name, addr: a };
+          else { // or a new tab of the site showed it (shared through localStorage)
+            try { const p = JSON.parse(localStorage.getItem('map_lastpanel') || 'null'); if (p && p.at >= t0 && p.addr) got = p; } catch (x) {}
+          }
+        }
+        b.textContent = '✏'; b.disabled = false;
+        if (!got) { addLog('MARK UP: ' + row.name + '  (no ADDRESS found on the job screen)'); return; }
+        localStorage.setItem('map_addr_' + row.name.toLowerCase(), got.addr);
+        try { if (w && !w.closed) w.location.href = EDITOR_URL + '#job=' + encodeURIComponent(got.name) + '&addr=' + encodeURIComponent(got.addr); else openEditor(got, null); } catch (x) { openEditor(got, null); }
+        addLog('MARK UP: ' + got.name + '  @ ' + got.addr);
       });
       siteBtn.after(b);
     }
   }
+  const sameName = (a, b) => { a = norm(a).toLowerCase(); b = norm(b).toLowerCase(); return !!a && !!b && (a.includes(b) || b.includes(a)); };
+  let lastPanel = '';
+  setInterval(() => {
+    const addr = pageField(ADDR_RE); if (!addr) return;
+    const name = panelName(); const k = name + '|' + addr; if (k === lastPanel) return;
+    lastPanel = k;
+    if (name) localStorage.setItem('map_addr_' + name.toLowerCase(), addr);
+    localStorage.setItem('map_lastpanel', JSON.stringify({ name, addr, at: Date.now() }));
+  }, 700);
   // subject (building name) and address of a table row, using that table's header row
   function rowInfo(tr) {
     if (!tr) return null;
