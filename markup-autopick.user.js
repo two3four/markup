@@ -1,8 +1,8 @@
 ﻿// ==UserScript==
 // @name         Markup Queue Auto-Pick
 // @namespace    markup-autopick
-// @version      4.4
-// @description  Adds a "Mark up" button beside "Google Maps" that opens the Atlas markup editor for the job. Auto-clicks "+" on Markup Queue rows whose Notes contain an https link, only when no open row already has the picker's name (default Raheel; changing it needs the code). Refreshes without full page reload and logs every new job it sees.
+// @version      4.5
+// @description  Adds a "Mark up" button beside "Google Maps" that opens the Atlas markup editor for the job. Auto-clicks "+" on Markup Queue rows whose Notes contain an https link, only when no open row is already Raheel's. "Get job" in the editor: finds a person's job in progress and sends it to the editor. Refreshes without full page reload and logs every new job it sees.
 // @match        https://kensgs.azurewebsites.net/*
 // @updateURL    https://two3four.github.io/markup/markup-autopick.user.js
 // @downloadURL  https://two3four.github.io/markup/markup-autopick.user.js
@@ -12,6 +12,7 @@
 
 (function () {
   'use strict';
+  const START_HASH = location.hash; // "#atlas-fetch=<name>&sig=..." when the markup editor asks for a job
 
   // ---- know when the site is really "live" ----
   // After a page load the table is shown BEFORE the site's live connection (WebSocket) is up.
@@ -65,9 +66,9 @@
   function main() {
 
   // ---------- SETTINGS ----------
-  const DEFAULT_NAME = 'raheel';  // lowercase; any open row with this name blocks picking
-  const NAME_CODE_SHA = '03bcf0dd76886b4efb6bc33066b9d08045dbd0f00a0aa8eea086f66a74746148'; // fingerprint of the code that unlocks the name
-  let MY_NAME = (localStorage.getItem('map_name') || DEFAULT_NAME).toLowerCase();
+  const MY_NAME      = 'raheel';  // lowercase; auto-pick is for Raheel only: any open row with this name blocks picking
+  const CODE_SHA     = '03bcf0dd76886b4efb6bc33066b9d08045dbd0f00a0aa8eea086f66a74746148'; // fingerprint of the code; other names sent by the editor must be signed with it
+  const EDITOR_ORIGIN = 'https://two3four.github.io';
   const REFRESH_MODE = 'nav';     // 'nav'  = jump to "My Markup Queue" and back (forces the server to reload the list)
                                   // 'flip' = flip Show Completed on/off (lighter, but may not fetch new jobs)
   const REFRESH_MS   = 1000;      // how often to refresh
@@ -108,25 +109,7 @@
       localStorage.removeItem('map_lastcell');
     }
   };
-  // name button: shows whose jobs block picking; changing it needs the code
-  const nameBtn = document.createElement('div');
-  nameBtn.style.cssText = 'padding:8px 10px;border-radius:8px;background:#455a64;color:#fff;cursor:pointer;box-shadow:0 2px 8px #0005';
-  nameBtn.title = 'Picker name: an open job with this name stops auto-pick. Click to change (code needed).';
-  const showName = () => { nameBtn.textContent = '👤 ' + MY_NAME.replace(/\b\w/g, c => c.toUpperCase()); };
-  showName();
-  const sha256 = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('');
-  nameBtn.onclick = async () => {
-    const code = prompt('Enter the code to change the picker name:');
-    if (code === null) return;
-    if (await sha256(code.trim()) !== NAME_CODE_SHA) { alert('Wrong code. The name was not changed.'); return; }
-    const n = prompt('Picker name (as it shows in the Markup Person column):', MY_NAME);
-    if (n === null) return;
-    const v = norm(n).toLowerCase();
-    if (v.length < 3) { alert('The name needs at least 3 letters. Not changed.'); return; }
-    MY_NAME = v; localStorage.setItem('map_name', v); showName();
-    addLog('NAME changed to: ' + v); status('name set to ' + v);
-  };
-  wrap.append(nameBtn, logBtn, badge);
+  wrap.append(logBtn, badge);
   document.body.appendChild(wrap);
   function status(msg) {
     badge.style.background = on ? '#2e7d32' : '#757575';
@@ -185,7 +168,7 @@
 
   async function refreshTable() {
     // NO page jumps while a click is being processed: jumping away cancels the pick on the server
-    if (!on || busy || pending || !onQueuePage()) return;
+    if (!on || busy || pending || fetchTab || !onQueuePage()) return;
     if (!siteLive()) return;                   // menu clicks before the site is live = full page reloads
     if (Date.now() - lastRefreshEnd < GAP_MS) return;
     busy = true;
@@ -328,6 +311,7 @@
 
   function scan() {
     if (!onQueuePage()) return;
+    if (fetchTab) return status('getting the job for the markup editor…');
     if (!on) return status('idle');
     if (busy) return;
 
@@ -459,6 +443,60 @@
   addMarkupButtons();
   new MutationObserver(() => { clearTimeout(addMarkupButtons._t); addMarkupButtons._t = setTimeout(addMarkupButtons, 150); })
     .observe(document.body, { childList: true, subtree: true });
+
+  // ---- "Get job" from the markup editor ----
+  // The editor opens this page as  MarkupQueue#atlas-fetch=<name>&sig=<signature made with the code>.
+  // Find that person's open job and send its name back to the editor, then close this tab.
+  const sha256 = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('');
+  const fetchParams = new URLSearchParams(START_HASH.slice(1));
+  const fetchWho = norm(fetchParams.get('atlas-fetch') || '').toLowerCase();
+  var fetchTab = !!fetchWho;
+  let fetchReq = null; // { who, start }
+  function tellEditor(msg) { try { if (window.opener) window.opener.postMessage(msg, EDITOR_ORIGIN); } catch (e) {} }
+  function finishFetch() { fetchReq = null; setTimeout(() => { try { if (window.opener) window.close(); } catch (e) {} }, 800); }
+  if (fetchTab) (async () => {
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    const ok = fetchWho === MY_NAME || (await sha256(fetchWho + '|' + CODE_SHA)) === (fetchParams.get('sig') || '');
+    if (!ok) { addLog('GET JOB: refused the name "' + fetchWho + '" (not set with the code)'); tellEditor({ type: 'atlas-badsig', who: fetchWho }); finishFetch(); return; }
+    fetchReq = { who: fetchWho, start: Date.now() };
+    addLog('GET JOB: looking for ' + fetchWho + "'s job in progress");
+  })();
+  // the open (not completed) row whose Markup Person has this name
+  function findJobFor(who) {
+    for (const table of document.querySelectorAll('table')) {
+      const col = findColumns(table);
+      if (!col || col.subject < 0) continue;
+      for (const tr of table.querySelectorAll('tr')) {
+        if (tr === col.header) continue;
+        const cells = tr.children;
+        if (cells.length <= Math.max(col.person, col.subject)) continue;
+        if (col.done >= 0) { const sw = cells[col.done] && cells[col.done].querySelector('input[type="checkbox"], [role="switch"], .rz-switch, .switch'); if (sw && toggleIsOn(sw)) continue; }
+        if (col.doneAt >= 0 && cells[col.doneAt] && /\d/.test(norm(cells[col.doneAt].textContent))) continue;
+        if (norm(cells[col.person].textContent).toLowerCase().includes(who)) {
+          return { subject: norm(cells[col.subject].textContent), created: col.created >= 0 ? norm(cells[col.created].textContent) : '' };
+        }
+      }
+    }
+    return null;
+  }
+  setInterval(() => {
+    if (!fetchReq || !onQueuePage()) return;
+    const j = findJobFor(fetchReq.who);
+    if (j && j.subject) {
+      tellEditor({ type: 'atlas-job', who: fetchReq.who, job: j.subject, addr: j.subject });
+      addLog('GET JOB: sent "' + j.subject + '" (' + fetchReq.who + ') to the editor');
+      status('job sent to the markup editor ✔');
+      try { window.opener && window.opener.focus(); } catch (e) {}
+      return finishFetch();
+    }
+    // give the table time to load, then say there is none
+    if (Date.now() - fetchReq.start > (lastTableAt ? 8000 : 30000)) {
+      tellEditor({ type: 'atlas-nojob', who: fetchReq.who });
+      addLog('GET JOB: no job in progress for ' + fetchReq.who);
+      status('no job in progress for ' + fetchReq.who);
+      finishFetch();
+    }
+  }, 700);
 
   status('starting…');
   setInterval(refreshTable, REFRESH_MS);

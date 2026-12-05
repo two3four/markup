@@ -111,6 +111,8 @@ kbd{display:inline-block;min-width:18px;padding:1px 6px;background:#33343b;borde
   <button id="undoBtn" data-h="undo" title="Ctrl+Z">↶ Undo</button>
   <button id="redoBtn" data-h="redo" title="Ctrl+Y">↷ Redo</button>
   <span class="grow"></span>
+  <button id="pickerBtn" data-h="pickerName" title="Whose in-progress job to get from the Markup Queue. Changing it needs the code.">👤 Raheel</button>
+  <button data-h="getJob" title="Get this person's in-progress job from the Markup Queue (Tampermonkey must be on)">📥 Get job</button>
   <button data-h="keys" title="See and change the shortcut keys (?)">⌨️ Shortcuts</button>
 </header>
 <div id="jobBar" hidden></div>
@@ -1943,6 +1945,8 @@ const ACT = {
 function moveZ(d) { const o = selected; if (!o) return; const b = snapT(o); o.position.z += d; const a = snapT(o); record({ undo() { applyT(o, b); }, redo() { applyT(o, a); } }); }
 
 const HEADER = {
+  pickerName() { changePickerName(); },
+  getJob() { getJobFromQueue(); },
   newDoc() { addTab(); },
   openImage() { imgMode = 'open'; $('#fileImg').click(); },
   insertImage() { imgMode = 'insert'; $('#fileImg').click(); },
@@ -2167,6 +2171,54 @@ function readJob() {
 function jobStep(n) { const e = $('#jobBar .step[data-step="' + n + '"]'); if (e) e.classList.add('done'); }
 window.addEventListener('hashchange', readJob);
 
+// ---- whose job to get from the Markup Queue (Tampermonkey on the queue page does the looking)
+// The name is Raheel every time the editor opens. Changing it needs the code; only the code's
+// SHA-256 fingerprint is kept here.
+const QUEUE_URL = 'https://kensgs.azurewebsites.net/MarkupQueue';
+const QUEUE_ORIGIN = 'https://kensgs.azurewebsites.net';
+const DEFAULT_PICKER = 'raheel';
+const CODE_SHA = '03bcf0dd76886b4efb6bc33066b9d08045dbd0f00a0aa8eea086f66a74746148';
+let pickerName = DEFAULT_PICKER;
+const sha256 = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('');
+const titleCase = n => n.replace(/\b\w/g, c => c.toUpperCase());
+function showPicker() { $('#pickerBtn').textContent = '👤 ' + titleCase(pickerName); }
+async function changePickerName() {
+  const code = prompt('Enter the code to change the name:');
+  if (code === null) return;
+  if (await sha256(code.trim()) !== CODE_SHA) { toast('Wrong code. The name was not changed.'); return; }
+  const n = prompt('Whose job to get (the name as it shows in the Markup Person column):', titleCase(pickerName));
+  if (n === null) return;
+  const v = n.replace(/\s+/g, ' ').trim().toLowerCase();
+  if (v.length < 3) { toast('The name needs at least 3 letters. Not changed.'); return; }
+  pickerName = v; showPicker();
+  toast('Name set to ' + titleCase(v) + '. Click 📥 Get job to get their job in progress.');
+}
+async function getJobFromQueue() {
+  // the name travels with a signature made from the code, so the queue page only accepts names set with the code
+  const sig = await sha256(pickerName + '|' + CODE_SHA);
+  const w = window.open(QUEUE_URL + '#atlas-fetch=' + encodeURIComponent(pickerName) + '&sig=' + sig, 'kens-markup-queue');
+  if (!w) { toast('The browser blocked the Markup Queue window. Allow pop-ups for this site and try again.'); return; }
+  toast('Looking for ' + titleCase(pickerName) + "'s job in the Markup Queue… (it opens in another tab)");
+}
+// the queue page's answer (sent by the Tampermonkey script)
+window.addEventListener('message', e => {
+  if (e.origin !== QUEUE_ORIGIN || !e.data || typeof e.data !== 'object') return;
+  const d = e.data;
+  if (d.type === 'atlas-job' && typeof d.job === 'string' && d.job.trim()) {
+    const p = new URLSearchParams();
+    p.set('job', d.job.slice(0, 200));
+    if (typeof d.maps === 'string' && safeMapsLink(d.maps)) p.set('maps', d.maps);
+    else if (typeof d.addr === 'string' && d.addr.trim()) p.set('addr', d.addr.slice(0, 200));
+    location.hash = p.toString();
+    try { window.focus(); } catch { }
+    toast('Got ' + titleCase(String(d.who || pickerName)) + "'s job: " + d.job.slice(0, 80));
+  } else if (d.type === 'atlas-nojob') {
+    toast('No job in progress for ' + titleCase(String(d.who || pickerName)) + ' in the Markup Queue.');
+  } else if (d.type === 'atlas-badsig') {
+    toast('The Markup Queue did not accept the name. Set it again with the code.');
+  }
+});
+
 // ---------------------------------------------------------------- start
 renderTools();
 setCanvasSize(state.docW, state.docH, false);
@@ -2175,6 +2227,7 @@ setTool('shape');
 updateUndoUI();
 docs.push(blankDoc()); renderTabs();
 readJob();
+showPicker();
 (function loop() { requestAnimationFrame(loop); if (orbit.enabled) orbit.update(); renderer.render(scene, camera); })();
 </script>
 </body>
