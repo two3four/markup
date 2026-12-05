@@ -1,7 +1,7 @@
 ﻿// ==UserScript==
 // @name         Markup Queue Auto-Pick
 // @namespace    markup-autopick
-// @version      4.10
+// @version      4.11
 // @description  Adds a "Mark up" button beside "Google Maps" that opens the Atlas markup editor for the job. Auto-clicks "+" on Markup Queue rows whose Notes contain an https link, only when no open row is already Raheel's. "Get job" in the editor: finds a person's job in progress and sends it to the editor. Refreshes without full page reload and logs every new job it sees.
 // @match        https://kensgs.azurewebsites.net/*
 // @updateURL    https://two3four.github.io/markup/markup-autopick.user.js
@@ -428,7 +428,18 @@
   }
   // the job's subject (building name) and address: from fields on this page if there are any, else what auto-pick last got
   const ADDR_RE = /^(address|location|site address|property address|street address):?$/i;
-  function jobName() { return pageField(/^subject:?$/i) || localStorage.getItem('map_job') || 'Job'; }
+  // the building name heading of the panel that has the Address, e.g. Account:  <h5 class="rz-text-h5"><b>Lansing 74 Apartments</b></h5>
+  function panelName() {
+    for (const el of document.querySelectorAll('body *')) {
+      if (el.children.length > 1 || !ADDR_RE.test(norm(el.textContent))) continue;
+      for (let p = el.parentElement, up = 0; p && up < 8; p = p.parentElement, up++) {
+        const h = p.querySelector('h1, h2, h3, h4, h5, h6, .rz-text-h5, .rz-text-h4, .rz-text-h6');
+        if (h && norm(h.textContent)) return norm(h.textContent);
+      }
+    }
+    return '';
+  }
+  function jobName() { return panelName() || pageField(/^subject:?$/i) || localStorage.getItem('map_job') || 'Job'; }
   function jobInfo() {
     const name = jobName();
     let addr = pageField(ADDR_RE);
