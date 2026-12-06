@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Atlas Logo Finder
 // @namespace    atlas-logo-finder
-// @version      1.0
+// @version      1.1
 // @description  For the Atlas markup editor: finds the building's logo and the management company's logo (apartments.com, the building's own website, the company's website) and hands them to the editor.
 // @match        https://two3four.github.io/markup/*
 // @grant        GM_xmlhttpRequest
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.0';
+  const VERSION = '1.1';
   // tell the editor this helper is installed
   try { document.documentElement.dataset.atlasLogo = VERSION; } catch (e) {}
 
@@ -178,8 +178,19 @@
       const a = [...mgmtBox.querySelectorAll('a[href^="http"]')].find(x => !/apartments\.com/i.test(x.href)); if (a) mgmtSite = a.href;
     }
     const propSite = (() => { const a = [...doc.querySelectorAll('a[href^="http"]')].find(x => /property website|visit (the )?property website|official website/i.test(x.textContent + ' ' + (x.title || '') + ' ' + (x.getAttribute('aria-label') || '')) && !/apartments\.com/i.test(x.href)); return a ? a.href : ''; })();
-    const all = logosOnPage(doc, r.url, words(q.building)).map(c => ({ ...c, page }));
-    const companyLogos = [], buildingLogos = [];
+    // the management company's logo: apartments.com always shows it at the top of a listing
+    //   <img class="stickyHeaderPmcLogo" alt="Property Management Company Logo" src="https://images1.apartments.com/…/kmg-prestige-logo.png">
+    const pmc = [];
+    for (const i of doc.querySelectorAll('img.stickyHeaderPmcLogo, img[class*="PmcLogo" i], img[class*="pmc-logo" i], img[alt*="Property Management Company" i]')) {
+      const u = abs(i.getAttribute('src') || i.getAttribute('data-src') || '', r.url);
+      if (u && !pmc.includes(u)) pmc.push(u);
+    }
+    // its name from the picture's file name when the listing gives no name ("kmg-prestige-logo.png" -> "kmg prestige")
+    if (!mgmtName && pmc[0]) { const m = pmc[0].match(/\/([^/?#]+?)(?:[-_]?logo)?\.(png|jpe?g|gif|webp|svg)(\?|$)/i); if (m) mgmtName = m[1].replace(/[-_]+/g, ' ').trim(); }
+    const all = logosOnPage(doc, r.url, words(q.building)).map(c => ({ ...c, page }))
+      .filter(c => !pmc.includes(c.url))
+      .filter(c => /^https:\/\/images\d*\.apartments\.com\//i.test(c.url)); // listing pictures only, not apartments.com's own logo
+    const companyLogos = pmc.map(u => ({ url: u, score: 20, how: 'management company logo on apartments.com', page })), buildingLogos = [];
     for (const c of all) {
       const inMgmt = mgmtBox && [...mgmtBox.querySelectorAll('img')].some(i => c.url === abs(i.getAttribute('src') || i.getAttribute('data-src') || '', r.url));
       (inMgmt || /manag|company|corp/i.test(c.url) ? companyLogos : buildingLogos).push(c);
