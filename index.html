@@ -29,6 +29,24 @@ header .grow{flex:1}
 #askKind .row{display:flex;gap:8px;flex-wrap:wrap}
 #askKind button{padding:8px 14px;border-radius:6px;border:1px solid #3c3d45;background:#34353c;color:#fff;cursor:pointer;font:600 13px "Segoe UI",sans-serif}
 #askKind button.main{background:#e01b24;border-color:#e01b24}
+.modal{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:9999}
+.modal .box{background:#26272d;border:1px solid #3c3d45;border-radius:10px;padding:16px 18px;width:min(860px,94vw);max-height:90vh;overflow:auto;box-shadow:0 10px 40px #000a;color:#e8e9ee}
+.modal h3{margin:0 0 8px;font-size:16px}.modal h4{margin:14px 0 6px;font-size:13px;color:#b8b9c2;text-transform:uppercase;letter-spacing:.06em}
+.modal .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.modal input{background:#1c1d22;border:1px solid #3c3d45;color:#fff;border-radius:6px;padding:6px 8px;font:13px "Segoe UI",sans-serif;flex:1;min-width:160px}
+.modal button{padding:7px 12px;border-radius:6px;border:1px solid #3c3d45;background:#34353c;color:#fff;cursor:pointer;font:600 13px "Segoe UI",sans-serif}
+.modal button.main{background:#e01b24;border-color:#e01b24}.modal button:disabled{opacity:.5;cursor:default}
+.modal .status{color:#b8b9c2;font-size:13px;margin:8px 0;min-height:18px}
+.modal .notes{color:#d9a74a;font-size:12px;margin-top:6px}
+.modal a{color:#8fc3ff}
+.logos{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.logo{border:2px solid #3c3d45;border-radius:8px;padding:6px;cursor:pointer;background:#1c1d22;display:flex;flex-direction:column;gap:4px}
+.logo.on{border-color:#e01b24;box-shadow:0 0 0 2px #e01b2455}
+.logo .pic{height:110px;border-radius:5px;display:flex;align-items:center;justify-content:center;background:repeating-conic-gradient(#e9e9ee 0 25%,#fff 0 50%) 0 0/16px 16px}
+.logo .pic img{max-width:100%;max-height:100%;object-fit:contain}
+.logo .src{font-size:11px;color:#b8b9c2;overflow-wrap:anywhere}
+.logo .src b{color:#e8e9ee}
+.scriptlist li{margin:8px 0;line-height:1.45}
 #jobBar .x{margin-left:auto;background:none;border:0;color:#cfe6ff;font-size:18px;cursor:pointer}
 button{background:#33343b;color:inherit;border:1px solid #43444c;border-radius:6px;padding:6px 10px;cursor:pointer;font:inherit}
 button:hover{background:#3e3f48}
@@ -123,6 +141,8 @@ kbd{display:inline-block;min-width:18px;padding:1px 6px;background:#33343b;borde
   <span class="grow"></span>
   <button id="pickerBtn" data-h="pickerName" title="Whose in-progress job to get from the Markup Queue. Changing it needs the code.">👤 Raheel</button>
   <button data-h="getJob" title="Get this person's in-progress job from the Markup Queue (Tampermonkey must be on)">📥 Get job</button>
+  <button data-h="logos" title="Find the building's logo and the management company's logo">🏷 Logos</button>
+  <button data-h="scripts" title="Install or update the Tampermonkey scripts (one click)">🐒 Scripts</button>
   <button data-h="keys" title="See and change the shortcut keys (?)">⌨️ Shortcuts</button>
 </header>
 <div id="jobBar" hidden></div>
@@ -1653,7 +1673,8 @@ async function exportPNG() {
   o.drawImage(c2d, 0, 0); o.drawImage(cann, 0, 0);
   const att = tc.object; tc.detach(); renderer.render(scene, camera); o.drawImage(cgl, 0, 0); if (att) tc.attach(att);
   let dir = folders.shot, name, sub = null;
-  if (job) {
+  if (job && / - (building|company) logo/.test(state.baseName)) { name = state.baseName + '.png'; sub = job.project; if (!dir && window.showDirectoryPicker) { await pickFolder('shot'); dir = folders.shot; } }
+  else if (job) {
     // a job: "Building - Address" (with carports) or "Building - Address_No Cp" (building only), in a folder of that name
     if (!job.kind) { const k = await askKind(); if (!k) return; job.kind = k; showKind(); }
     const file = job.project + (job.kind === 'building' ? '_No Cp' : '');
@@ -1965,6 +1986,8 @@ function moveZ(d) { const o = selected; if (!o) return; const b = snapT(o); o.po
 const HEADER = {
   pickerName() { changePickerName(); },
   getJob() { getJobFromQueue(); },
+  logos() { openLogoPanel(); },
+  scripts() { openScriptsPanel(); },
   newDoc() { addTab(); },
   openImage() { imgMode = 'open'; $('#fileImg').click(); },
   insertImage() { imgMode = 'insert'; $('#fileImg').click(); },
@@ -2189,7 +2212,7 @@ function readJob() {
   if (!maps && (addr || name)) maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addr || name);
   if (!name && !addr) { job = null; $('#jobBar').hidden = true; document.title = 'Atlas Geo Mapping Markup Editor'; return; }
   const title = name || addr;
-  job = { name: title, addr: addr && addr !== title ? addr : '', maps, kind: null };
+  job = { name: title, addr: addr && addr !== title ? addr : '', mc: (p.get('mc') || '').trim().slice(0, 120), maps, kind: null, logos: {} };
   setProject();
   const bar = $('#jobBar'); bar.textContent = '';
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -2263,6 +2286,138 @@ window.addEventListener('message', async e => {
   try { window.focus(); } catch { }
   await usePastedPicture(b);
 });
+// ---------------------------------------------------------------- Tampermonkey scripts: one-click install / update
+const SCRIPTS = [
+  ['markup-autopick.user.js', 'Markup Queue script', 'auto-pick (Raheel), ✏ Mark up buttons, 📥 Get job, address and company, Google Maps labels off and screenshot back'],
+  ['atlas-logo-finder.user.js', 'Logo finder', 'finds the building and company logos for 🏷 Logos'],
+];
+function modal(html) {
+  const w = document.createElement('div'); w.className = 'modal';
+  const box = document.createElement('div'); box.className = 'box'; box.innerHTML = html; w.append(box);
+  const close = () => { w.remove(); document.removeEventListener('keydown', key, true); };
+  const key = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  w.addEventListener('pointerdown', e => { if (e.target === w) close(); });
+  document.addEventListener('keydown', key, true); document.body.append(w);
+  return { w, box, close };
+}
+function openScriptsPanel() {
+  const base = new URL('./', location.href).href;
+  const finder = document.documentElement.dataset.atlasLogo;
+  const m = modal(`<h3>🐒 Tampermonkey scripts</h3>
+    <div class="tip">Click a script to install it or update it. Tampermonkey opens and shows <b>Install</b> or <b>Update</b> — click it. Needs the Tampermonkey extension in Chrome or Edge (and <b>Allow User Scripts</b> on in its Details page).</div>
+    <ul class="scriptlist">${SCRIPTS.map(([file, name, what]) => `<li><a href="${base}${file}" target="_blank" rel="noopener"><b>⬇ ${name}</b></a> – ${what}${file.includes('logo') ? (finder ? ` <span style="color:#7fd17f">(installed: v${finder.replace(/[^\d.]/g, '')})</span>` : ' <span style="color:#d9a74a">(not found on this page)</span>') : ''}</li>`).join('')}</ul>
+    <div class="row"><button class="main" data-x="close">Close</button></div>`);
+  m.box.querySelector('[data-x=close]').onclick = m.close;
+}
+
+// ---------------------------------------------------------------- 🏷 Logos: building logo + company logo
+// The Logo finder script (Tampermonkey) does the web lookups: a web page can't read other websites itself.
+let logoReq = 0;
+function openLogoPanel() {
+  const j = job || {};
+  const m = modal(`<h3>🏷 Logos</h3>
+    <div class="row"><input data-f="building" placeholder="Building name"><input data-f="address" placeholder="Address"><input data-f="company" placeholder="Management company" style="max-width:220px"></div>
+    <div class="row" style="margin-top:8px"><button class="main" data-x="find">🔎 Find logos</button><span class="status"></span></div>
+    <div class="out"></div>
+    <div class="row" style="margin-top:12px"><button class="main" data-x="save" disabled>💾 Save selected logos</button><button data-x="open" disabled>↗ Open selected in tabs</button><span style="flex:1"></span><button data-x="close">Close</button></div>`);
+  const $f = k => m.box.querySelector(`[data-f=${k}]`), status = m.box.querySelector('.status'), out = m.box.querySelector('.out');
+  $f('building').value = j.name || ''; $f('address').value = j.addr || ''; $f('company').value = j.mc || '';
+  const pick = j.logos || {}; let found = null;
+  const btnSave = m.box.querySelector('[data-x=save]'), btnOpen = m.box.querySelector('[data-x=open]');
+  const refresh = () => { const any = !!(pick.building || pick.company); btnSave.disabled = btnOpen.disabled = !any; };
+  m.box.querySelector('[data-x=close]').onclick = m.close;
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function show(res) {
+    found = res; out.textContent = '';
+    for (const [kind, title] of [['building', 'Building logo — pick one'], ['company', 'Company logo — pick one' + (res.companyName ? ' (' + res.companyName + ')' : '')]]) {
+      const list = res[kind] || [];
+      const h = document.createElement('h4'); h.textContent = title; out.append(h);
+      if (!list.length) { const d = document.createElement('div'); d.className = 'status'; d.textContent = 'None found. Try a different name above and search again.'; out.append(d); continue; }
+      const grid = document.createElement('div'); grid.className = 'logos'; out.append(grid);
+      const draw = n => {
+        grid.textContent = '';
+        list.slice(0, n).forEach((l, i) => {
+          const card = document.createElement('div'); card.className = 'logo' + (pick[kind] && pick[kind].src === l.src ? ' on' : '');
+          card.title = 'Click to choose this ' + kind + ' logo';
+          card.innerHTML = `<div class="pic"><img alt=""></div><div class="src">${i === 0 ? '⭐ ' : ''}<b>${esc(l.source || '')}</b> · ${esc(l.how || '')} · ${l.w}×${l.h}</div>`;
+          card.querySelector('img').src = l.src;
+          card.onclick = () => { pick[kind] = pick[kind] && pick[kind].src === l.src ? null : l; grid.querySelectorAll('.logo').forEach(c => c.classList.remove('on')); if (pick[kind]) card.classList.add('on'); refresh(); };
+          grid.append(card);
+        });
+        if (list.length > n) { const more = document.createElement('button'); more.textContent = 'Show ' + (list.length - n) + ' more'; more.onclick = () => draw(list.length); grid.append(more); }
+      };
+      draw(4); // the best 4
+      if (!pick[kind]) { pick[kind] = list[0]; draw(4); } // the best one is chosen to start with
+    }
+    if (res.notes && res.notes.length) { const n = document.createElement('div'); n.className = 'notes'; n.textContent = 'ⓘ ' + res.notes.join(' · '); out.append(n); }
+    const links = Object.entries(res.sites || {}).filter(([, u]) => u);
+    if (links.length) { const d = document.createElement('div'); d.className = 'status'; d.innerHTML = 'Looked at: ' + links.map(([k, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(k)}</a>`).join(' · '); out.append(d); }
+    refresh();
+  }
+  async function find() {
+    if (!document.documentElement.dataset.atlasLogo) {
+      status.innerHTML = 'The <b>Logo finder</b> Tampermonkey script is needed for this (a web page can\'t read other websites by itself). <a href="#" data-x="scripts">Install it here</a>, then reload this page.';
+      status.querySelector('[data-x=scripts]').onclick = e => { e.preventDefault(); openScriptsPanel(); };
+      return;
+    }
+    const q = { building: $f('building').value.trim(), address: $f('address').value.trim(), company: $f('company').value.trim() };
+    if (!q.building) { status.textContent = 'Type the building name first.'; return; }
+    if (job) { job.mc = q.company; }
+    const id = ++logoReq; out.textContent = ''; status.textContent = 'Searching… (5–20 seconds)';
+    m.box.querySelector('[data-x=find]').disabled = true;
+    const done = res => { m.box.querySelector('[data-x=find]').disabled = false; status.textContent = (res.building.length || res.company.length) ? 'Click one building logo and one company logo, then Save.' : 'No logos found.'; show(res); };
+    const onMsg = e => {
+      if (e.origin !== location.origin || !e.data || e.data.id !== id) return;
+      if (e.data.type === 'atlas-logo-progress') status.textContent = e.data.text;
+      else if (e.data.type === 'atlas-logo-result') { window.removeEventListener('message', onMsg); clearTimeout(t); if (m.w.isConnected) done(e.data); }
+    };
+    window.addEventListener('message', onMsg);
+    const t = setTimeout(() => { window.removeEventListener('message', onMsg); m.box.querySelector('[data-x=find]').disabled = false; status.textContent = 'No answer from the Logo finder (90 s). Check Tampermonkey is on, then try again.'; }, 90000);
+    window.postMessage({ type: 'atlas-logo-find', id, ...q }, location.origin);
+  }
+  m.box.querySelector('[data-x=find]').onclick = find;
+  m.box.querySelectorAll('input').forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') find(); }));
+  const fileName = kind => {
+    const base = job ? job.project : safeName($f('building').value) || 'logo';
+    const co = safeName($f('company').value);
+    return kind === 'company' ? `${base} - company logo${co ? ' (' + co + ')' : ''}.png` : `${base} - building logo.png`;
+  };
+  btnSave.onclick = async () => {
+    for (const kind of ['building', 'company']) if (pick[kind]) await saveToJobFolder(await logoPng(pick[kind].src), fileName(kind));
+    if (job) job.logos = { ...pick };
+  };
+  btnOpen.onclick = async () => {
+    for (const kind of ['building', 'company']) if (pick[kind]) { const img = await loadImg(URL.createObjectURL(await logoPng(pick[kind].src))); addTab(); openPicture(img, fileName(kind).replace(/\.png$/, '')); }
+    if (job) job.logos = { ...pick };
+    m.close();
+  };
+  if (pick.building || pick.company) refresh();
+  if (j.name && document.documentElement.dataset.atlasLogo && !(pick.building || pick.company)) find(); // search right away for the job
+}
+// any logo (svg, webp, ico…) as a PNG; svg drawings get a good size
+async function logoPng(src) {
+  const img = await loadImg(src);
+  let w = img.naturalWidth || 600, h = img.naturalHeight || 300;
+  if (/^data:image\/svg/.test(src) && Math.max(w, h) < 800) { const k = 800 / Math.max(w, h); w = Math.round(w * k); h = Math.round(h * k); }
+  const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img, 0, 0, w, h);
+  return new Promise(r => c.toBlob(r, 'image/png'));
+}
+// save a file into the job's folder (the same place as the markups), or Downloads
+async function saveToJobFolder(blob, name) {
+  let dir = folders.shot;
+  if (!dir && window.showDirectoryPicker) { toast('Choose the folder where job folders go (asked once).'); await pickFolder('shot'); dir = folders.shot; }
+  if (dir) {
+    try {
+      if ((await dir.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await dir.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('permission was not given');
+      const target = job ? await dir.getDirectoryHandle(job.project, { create: true }) : dir;
+      const fname = await uniqueName(target, name);
+      const w = await (await target.getFileHandle(fname, { create: true })).createWritable();
+      await w.write(blob); await w.close();
+      toast(`✔ Saved ${fname} to “${job ? dir.name + ' › ' + job.project : dir.name}”`); return;
+    } catch (e) { toast(`Couldn't save to “${dir.name}” (${e.message}). Downloading instead.`); }
+  }
+  download(URL.createObjectURL(blob), name);
+}
 function showKind() { $('#jobBar .kind')?.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.k === job.kind)); }
 // first save of a job: building only, or with carports?
 function askKind() {
@@ -2326,6 +2481,7 @@ window.addEventListener('message', e => {
   if (d.type === 'atlas-job' && typeof d.job === 'string' && d.job.trim()) {
     const p = new URLSearchParams();
     p.set('job', d.job.slice(0, 200));
+    if (typeof d.mc === 'string' && d.mc.trim()) p.set('mc', d.mc.slice(0, 120));
     if (typeof d.maps === 'string' && safeMapsLink(d.maps)) p.set('maps', d.maps);
     if (typeof d.addr === 'string' && d.addr.trim() && d.addr.trim() !== d.job.trim()) p.set('addr', d.addr.slice(0, 200));
     location.hash = p.toString();

@@ -1,7 +1,7 @@
 ﻿// ==UserScript==
 // @name         Markup Queue Auto-Pick
 // @namespace    markup-autopick
-// @version      4.13
+// @version      4.14
 // @description  Adds a "Mark up" button beside "Google Maps" that opens the Atlas markup editor for the job. Auto-clicks "+" on Markup Queue rows whose Notes contain an https link, only when no open row is already Raheel's. "Get job" in the editor: finds a person's job in progress and sends it to the editor. On Google Maps opened by the editor: turns Labels off and sends the screenshot back to the editor. Refreshes without full page reload and logs every new job it sees.
 // @match        https://kensgs.azurewebsites.net/*
 // @match        https://www.google.com/maps/*
@@ -81,9 +81,11 @@
   const EDITOR_URL = 'https://two3four.github.io/markup/';
   const isMaps = u => /^https:\/\/(www\.google\.[a-z.]+\/maps|maps\.google\.|maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(String(u || ''));
   let grab = null; // { job, until } while a Mark up click waits for the site to open Google Maps
+  const editorLink = (job, maps, addr, mc) => EDITOR_URL + '#job=' + encodeURIComponent(job || 'Job') + (maps ? '&maps=' + encodeURIComponent(maps) : '') + (addr ? '&addr=' + encodeURIComponent(addr) : '') + (mc ? '&mc=' + encodeURIComponent(mc) : '');
   function openEditor(job, maps, addr) {
-    if (job && typeof job === 'object') { addr = job.addr; job = job.name; }
-    const url = EDITOR_URL + '#job=' + encodeURIComponent(job || 'Job') + (maps ? '&maps=' + encodeURIComponent(maps) : '') + (addr ? '&addr=' + encodeURIComponent(addr) : '');
+    let mc = '';
+    if (job && typeof job === 'object') { addr = job.addr; mc = job.mc || localStorage.getItem('map_mc_' + String(job.name || '').toLowerCase()) || ''; job = job.name; }
+    const url = editorLink(job, maps, addr, mc);
     return origOpen.call(window, url, 'atlas-markup-editor'); // one editor tab, reused for every job
   }
   const origOpen = window.open;
@@ -470,6 +472,7 @@
     return '';
   }
   // the job's subject (building name) and address: from fields on this page if there are any, else what auto-pick last got
+  const MC_RE = /^(management company( \(mc\))?|mc|management|property management):?$/i;
   const ADDR_RE = /^(address|location|site address|property address|street address):?$/i;
   // the building name heading of the panel that has the Address, e.g. Account:  <h5 class="rz-text-h5"><b>Lansing 74 Apartments</b></h5>
   function panelName() {
@@ -488,7 +491,9 @@
     let addr = pageField(ADDR_RE);
     if (!addr || addr === name) addr = localStorage.getItem('map_addr_' + name.toLowerCase()) || (name === localStorage.getItem('map_job') ? (localStorage.getItem('map_addr') || '') : '');
     if (addr) localStorage.setItem('map_addr_' + name.toLowerCase(), addr); // remembered for Get job
-    return { name, addr };
+    const mc = pageField(MC_RE) || localStorage.getItem('map_mc_' + name.toLowerCase()) || '';
+    if (mc) localStorage.setItem('map_mc_' + name.toLowerCase(), mc);
+    return { name, addr, mc };
   }
   const hasPencil = el => !!(el.nextElementSibling && el.nextElementSibling.classList.contains('atlas-mk'));
   function addMarkupButtons() {
@@ -536,7 +541,7 @@
         while (!got && Date.now() - t0 < 10000) {
           await new Promise(r => setTimeout(r, 300));
           const a = pageField(ADDR_RE), n = panelName();
-          if (a && (a !== before || sameName(n, row.name))) got = { name: n || row.name, addr: a };
+          if (a && (a !== before || sameName(n, row.name))) got = { name: n || row.name, addr: a, mc: pageField(MC_RE) };
           else { // or a new tab of the site showed it (shared through localStorage)
             try { const p = JSON.parse(localStorage.getItem('map_lastpanel') || 'null'); if (p && p.at >= t0 && p.addr) got = p; } catch (x) {}
           }
@@ -544,7 +549,8 @@
         b.textContent = '✏'; b.disabled = false;
         if (!got) { addLog('MARK UP: ' + row.name + '  (no ADDRESS found on the job screen)'); return; }
         localStorage.setItem('map_addr_' + row.name.toLowerCase(), got.addr);
-        try { if (w && !w.closed) w.location.href = EDITOR_URL + '#job=' + encodeURIComponent(got.name) + '&addr=' + encodeURIComponent(got.addr); else openEditor(got, null); } catch (x) { openEditor(got, null); }
+        if (got.mc) localStorage.setItem('map_mc_' + row.name.toLowerCase(), got.mc);
+        try { if (w && !w.closed) w.location.href = editorLink(got.name, null, got.addr, got.mc); else openEditor(got, null); } catch (x) { openEditor(got, null); }
         addLog('MARK UP: ' + got.name + '  @ ' + got.addr);
       });
       siteBtn.after(b);
@@ -554,10 +560,11 @@
   let lastPanel = '';
   setInterval(() => {
     const addr = pageField(ADDR_RE); if (!addr) return;
-    const name = panelName(); const k = name + '|' + addr; if (k === lastPanel) return;
+    const name = panelName(), mc = pageField(MC_RE); const k = name + '|' + addr + '|' + mc; if (k === lastPanel) return;
     lastPanel = k;
     if (name) localStorage.setItem('map_addr_' + name.toLowerCase(), addr);
-    localStorage.setItem('map_lastpanel', JSON.stringify({ name, addr, at: Date.now() }));
+    if (name && mc) localStorage.setItem('map_mc_' + name.toLowerCase(), mc);
+    localStorage.setItem('map_lastpanel', JSON.stringify({ name, addr, mc, at: Date.now() }));
   }, 700);
   // subject (building name) and address of a table row, using that table's header row
   function rowInfo(tr) {
@@ -623,7 +630,7 @@
     if (!fetchReq || !onQueuePage()) return;
     const j = findJobFor(fetchReq.who);
     if (j && j.subject) {
-      tellEditor({ type: 'atlas-job', who: fetchReq.who, rid: fetchReq.rid, job: j.subject, addr: j.addr || localStorage.getItem('map_addr_' + j.subject.toLowerCase()) || '' });
+      tellEditor({ type: 'atlas-job', who: fetchReq.who, rid: fetchReq.rid, job: j.subject, addr: j.addr || localStorage.getItem('map_addr_' + j.subject.toLowerCase()) || '', mc: localStorage.getItem('map_mc_' + j.subject.toLowerCase()) || '' });
       addLog('GET JOB: sent "' + j.subject + '" (' + fetchReq.who + ') to the editor');
       status('job sent to the markup editor ✔');
       try { window.opener && window.opener.focus(); } catch (e) {}
