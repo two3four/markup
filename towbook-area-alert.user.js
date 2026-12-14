@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Towbook Area Alert
 // @namespace    towbook-area-alert
-// @version      1.8
+// @version      1.9
 // @description  On Towbook dispatching: marks every ticket's pickup address as PRIMARY area, SECONDARY area or OUTSIDE, pops up an alert when a new ticket comes in, and alerts on tickets with a $0 balance, so the dispatcher can decide what to do.
 // @match        https://app.towbook.com/*
 // @updateURL    https://two3four.github.io/markup/towbook-area-alert.user.js
@@ -127,18 +127,33 @@
       tones.forEach((f, i) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f; o.connect(g); g.connect(ctx.destination); g.gain.setValueAtTime(0.2, ctx.currentTime + i * 0.22); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.22 + 0.2); o.start(ctx.currentTime + i * 0.22); o.stop(ctx.currentTime + i * 0.22 + 0.21); });
     } catch (e) {}
   }
+  function closeAllBtn() {
+    const b = box(); let c = document.getElementById('taa-closeall');
+    const n = [...b.children].filter(x => x !== c).length;
+    if (n >= 2 && !c) { c = document.createElement('button'); c.id = 'taa-closeall'; c.textContent = 'Close all'; c.style.cssText = 'align-self:flex-end;font:12px Segoe UI;padding:2px 10px;cursor:pointer;border-radius:6px;border:1px solid #bbb;background:#fff'; c.onclick = () => { b.innerHTML = ''; }; b.prepend(c); }
+    if (n < 2 && c) c.remove();
+  }
+  function desktopNote(title, body) { // a Windows notification, so the alert is seen when Towbook isn't the window in front
+    try {
+      if (localStorage.getItem('taa_desk') !== '1' || !('Notification' in window) || Notification.permission !== 'granted') return;
+      if (!document.hidden && document.hasFocus()) return;
+      const n = new Notification(title, { body, requireInteraction: true, tag: 'taa-' + title + body });
+      n.onclick = () => { window.focus(); n.close(); };
+    } catch (e) {}
+  }
   function alertNew(f) {
-    const area = f.res ? f.res.area : 'OUTSIDE';
+    if (f.unknown) COLORS.UNKNOWN = '#555';
+    const area = f.unknown ? 'UNKNOWN' : f.res ? f.res.area : 'OUTSIDE';
     const t = document.createElement('div');
     t.style.cssText = `background:#fff;border-left:8px solid ${COLORS[area]};border-radius:8px;box-shadow:0 6px 24px #0005;padding:10px 12px;font:13px/1.4 Segoe UI,Arial,sans-serif;color:#222;cursor:pointer`;
     const h = document.createElement('div'); h.style.cssText = `font-weight:800;color:${COLORS[area]};font-size:14px`;
-    h.textContent = 'New ticket · ' + (f.res ? `${area} AREA (${f.res.town})` : 'OUTSIDE OUR AREAS');
+    h.textContent = 'New ticket · ' + (f.unknown ? 'AREA UNKNOWN (no pickup address on the ticket)' : f.res ? `${area} AREA (${f.res.town})` : 'OUTSIDE OUR AREAS');
     const p = document.createElement('div'); p.textContent = f.text;
     const s = document.createElement('div'); s.style.cssText = 'color:#777;font-size:11px;margin-top:4px'; s.textContent = 'Click to close';
-    t.append(h, p, s); t.onclick = () => t.remove();
-    box().append(t);
-    if (area !== 'PRIMARY') setTimeout(() => t.remove(), 60000); // primary stays until closed
+    t.append(h, p, s); t.onclick = () => { t.remove(); closeAllBtn(); };
+    box().append(t); closeAllBtn(); // every pop-up stays until it is clicked
     beep(area);
+    desktopNote(h.textContent, f.text);
   }
 
   // ---------- small panel: what the colours mean, sound on/off ----------
@@ -147,12 +162,20 @@
     const p = document.createElement('div'); p.id = 'taa-panel';
     p.style.cssText = 'position:fixed;bottom:12px;left:12px;z-index:2147483646;background:#fff;border:1px solid #ccc;border-radius:8px;padding:6px 10px;font:12px Segoe UI,Arial,sans-serif;box-shadow:0 2px 10px #0003;display:flex;gap:8px;align-items:center';
     const dot = (c, t) => `<span style="display:inline-flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:50%;background:${c}"></span>${t}</span>`;
-    p.innerHTML = `<b>Areas</b>${dot(COLORS.PRIMARY, 'Primary')}${dot(COLORS.SECONDARY, 'Secondary')}${dot(COLORS.OUTSIDE, 'Outside')}${dot(COLORS.ZERO, '$0 balance')}<button id="taa-sound" style="font:12px Segoe UI;padding:1px 6px;cursor:pointer"></button><button id="taa-test" style="font:12px Segoe UI;padding:1px 6px;cursor:pointer" title="Shows a sample pop-up and plays the sound">Test pop-up</button>`;
+    p.innerHTML = `<b>Areas</b>${dot(COLORS.PRIMARY, 'Primary')}${dot(COLORS.SECONDARY, 'Secondary')}${dot(COLORS.OUTSIDE, 'Outside')}${dot(COLORS.ZERO, '$0 balance')}<button id="taa-sound" style="font:12px Segoe UI;padding:1px 6px;cursor:pointer"></button><button id="taa-desk" style="font:12px Segoe UI;padding:1px 6px;cursor:pointer" title="Also show alerts as Windows notifications when Towbook is not the window in front"></button><button id="taa-test" style="font:12px Segoe UI;padding:1px 6px;cursor:pointer" title="Shows a sample pop-up and plays the sound">Test pop-up</button>`;
     document.body.append(p);
     const b = p.querySelector('#taa-sound');
     const show = () => { b.textContent = localStorage.getItem('taa_sound') === '0' ? '🔇 Sound off' : '🔔 Sound on'; };
     b.onclick = () => { localStorage.setItem('taa_sound', localStorage.getItem('taa_sound') === '0' ? '1' : '0'); show(); };
     show();
+    const dk = p.querySelector('#taa-desk');
+    const showDk = () => { const on = localStorage.getItem('taa_desk') === '1' && 'Notification' in window && Notification.permission === 'granted'; dk.textContent = on ? '🖥 Windows alerts on' : '🖥 Windows alerts off'; };
+    dk.onclick = async () => {
+      if (localStorage.getItem('taa_desk') === '1') localStorage.setItem('taa_desk', '0');
+      else if ('Notification' in window) { const r = await Notification.requestPermission(); localStorage.setItem('taa_desk', r === 'granted' ? '1' : '0'); if (r !== 'granted') alert('Windows notifications are blocked for Towbook. Allow them with the icon at the left of the address bar, then click again.'); }
+      showDk();
+    };
+    showDk();
     p.querySelector('#taa-test').onclick = () => alertNew({ res: { area: 'PRIMARY', town: 'Bowie' }, text: 'Test pop-up: this is how a new ticket alert looks' });
   }
 
@@ -218,6 +241,16 @@
     sessionStorage.setItem('taa_zero_seen', JSON.stringify([...zeroSeen].slice(-500)));
     firstZero = false;
   }
+  function alertZeroLike(title, list) {
+    const t = document.createElement('div');
+    t.style.cssText = `background:#fff;border-left:8px solid ${COLORS.MANY};border-radius:8px;box-shadow:0 6px 24px #0005;padding:10px 12px;font:13px/1.4 Segoe UI,Arial,sans-serif;color:#222;cursor:pointer`;
+    const h = document.createElement('div'); h.style.cssText = `font-weight:800;color:${COLORS.MANY};font-size:14px`; h.textContent = title; t.append(h);
+    for (const x of list.slice(0, 8)) { const p = document.createElement('div'); p.style.cssText = 'margin-top:3px;border-top:1px solid #eee;padding-top:3px'; p.textContent = x.slice(0, 170); t.append(p); }
+    if (list.length > 8) { const m = document.createElement('div'); m.textContent = `…and ${list.length - 8} more`; t.append(m); }
+    t.onclick = () => { t.remove(); closeAllBtn(); }; box().append(t); closeAllBtn();
+    beep(list.some(x => x.startsWith('Primary')) ? 'PRIMARY' : 'SECONDARY');
+    desktopNote(title, list.slice(0, 3).join('\n'));
+  }
   function alertZero(list, summary) {
     const t = document.createElement('div');
     t.style.cssText = `background:#fff;border-left:8px solid ${COLORS.ZERO};border-radius:8px;box-shadow:0 6px 24px #0005;padding:10px 12px;font:13px/1.4 Segoe UI,Arial,sans-serif;color:#222;cursor:pointer`;
@@ -227,20 +260,22 @@
     for (const x of list.slice(0, 5)) { const p = document.createElement('div'); p.style.cssText = 'margin-top:3px;border-top:1px solid #eee;padding-top:3px'; p.textContent = x.slice(0, 160); t.append(p); }
     if (list.length > 5) { const m = document.createElement('div'); m.textContent = `…and ${list.length - 5} more (marked in purple)`; t.append(m); }
     const s = document.createElement('div'); s.style.cssText = 'color:#777;font-size:11px;margin-top:4px'; s.textContent = 'Click to close';
-    t.append(s); t.onclick = () => t.remove();
-    box().append(t); // stays until closed
+    t.append(s); t.onclick = () => { t.remove(); closeAllBtn(); };
+    box().append(t); closeAllBtn(); // stays until closed
     beep('ZERO');
+    desktopNote(h.textContent, list.slice(0, 3).join('\n'));
   }
 
   // ---------- Towbook's dispatch board ----------
   // A ticket:  .content > .content-top > ul.details1 > li (div.title "Tow Source" + div.text "10805 TYRONE DR, UPPER MARLBORO MD 20772") …
   // The area goes in as one more field ("Area") right after Tow Source; a $0 Balance field turns purple.
-  const PICKUP_RE = /^(tow source|pickup|pick up|pickup location|tow from)$/i;
+  const PICKUP_RE = /^(tow source|pickup|pick up|pickup location|pickup address|tow from|location|service location|incident location|breakdown location|address)$/i;
   const fieldLi = (ul, re) => [...ul.children].find(li => li.tagName === 'LI' && !li.classList.contains('taa-area') && re.test(((li.querySelector(':scope > .title') || {}).textContent || '').trim()));
   const fieldText = li => { const t = li && li.querySelector(':scope > .text'); return t ? ownText(t) : ''; };
   const TAG = c => `color:#fff;background:${c};font-weight:700;border-radius:10px;padding:0 8px;display:inline-block;white-space:nowrap`;
   const callSeen = new Set(JSON.parse(sessionStorage.getItem('taa_calls') || '[]'));
-  let firstBoard = true;
+  let firstBoard = callSeen.size === 0; // after a reload in the same tab the calls seen before are remembered, so new ones still pop up
+  const firstSight = new Map();          // call → when it first showed up (to wait for its address)
   function scanBoard() {
     document.querySelectorAll('.taa-badge').forEach(b => b.remove()); // labels from the general mode (e.g. on Destination)
     const fresh = [], zeroNow = [];
@@ -282,12 +317,17 @@
       // calls already on the board when the page opens: no pop-up. A new call: pop-up once its pickup address is filled in
       // (Towbook often draws the ticket first and fills the address a moment later).
       if (id && !callSeen.has(id)) {
+        if (!firstSight.has(id)) firstSight.set(id, Date.now());
         if (firstBoard) callSeen.add(id);
         else if (addr) { callSeen.add(id); fresh.push(info); }
+        else if (Date.now() - firstSight.get(id) > 20000) { callSeen.add(id); fresh.push({ ...info, unknown: true, text: info.text || 'Call ' + id }); }
       }
       if (isZero && !zeroSeen.has('call:' + id)) { zeroSeen.add('call:' + id); zeroNow.push(info.text || 'Call ' + id); }
     }
-    fresh.forEach(alertNew);
+    if (fresh.length > 4) { // many at once (e.g. a filter or tab changed): one combined pop-up
+      COLORS.MANY = '#1d4ed8';
+      alertZeroLike(`New tickets · ${fresh.length} at once`, fresh.map(f => (f.unknown ? 'Area unknown' : f.res ? `${f.res.area === 'PRIMARY' ? 'Primary' : 'Secondary'} · ${f.res.town}` : 'Outside') + ' — ' + f.text));
+    } else fresh.forEach(alertNew);
     if (zeroNow.length) alertZero(zeroNow, firstBoard);
     sessionStorage.setItem('taa_calls', JSON.stringify([...callSeen].slice(-1000)));
     sessionStorage.setItem('taa_zero_seen', JSON.stringify([...zeroSeen].slice(-500)));
@@ -301,7 +341,10 @@
     else { scan(); scanBalances(); }                        // any other page: general mode
   }
   tick();
-  new MutationObserver(() => { clearTimeout(tick._t); tick._t = setTimeout(tick, 400); }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  let busy = false;
+  const safeTick = () => { if (busy) return; busy = true; try { tick(); } finally { busy = false; } };
+  // in a background tab Chrome slows timers down to once a minute, so check straight away there
+  new MutationObserver(() => { if (document.hidden) { clearTimeout(tick._t); if (Date.now() - (safeTick.at || 0) > 500) { safeTick.at = Date.now(); safeTick(); } tick._t = setTimeout(safeTick, 600); } else { clearTimeout(tick._t); tick._t = setTimeout(safeTick, 400); } }).observe(document.body, { childList: true, subtree: true, characterData: true });
   setInterval(tick, 3000);
   window.__towbookAreaOf = areaOf; // for testing
 })();
