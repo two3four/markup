@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Towbook Area Alert
 // @namespace    towbook-area-alert
-// @version      1.0
+// @version      1.1
 // @description  On Towbook dispatching: marks every ticket's pickup address as PRIMARY area, SECONDARY area or OUTSIDE, and pops up an alert when a new ticket comes in, so the dispatcher can decide what to do.
 // @match        https://app.towbook.com/*
 // @updateURL    https://two3four.github.io/markup/towbook-area-alert.user.js
@@ -17,7 +17,7 @@
   // Each line: the town as written in the list, then other spellings that mean the same place.
   const PRIMARY = [
     ['Bowie'], ['Chesapeake Beach'], ['Clinton'], ['College Park'], ['Crofton'], ['Crownsville'],
-    ['Davidsonville'], ['Deale'], ['Edgewater'], ['Fort Washington', 'Ft Washington'], ['Greater Landover', 'Landover'],
+    ['Davidsonville'], ['Deale'], ['Edgewater'], ['Greater Landover', 'Landover'],
     ['Hyattsville'], ['Laurel'], ['Mayo'], ['Owings'], ['Shady Side', 'Shadyside'],
     ['Suitland-Silver Hill', 'Suitland', 'Silver Hill', 'Suitlandsilver Hills'], ['Upper Marlboro'],
     ['District Heights', 'District Height'], ['Dunkirk'], ['Bladensburg', 'Bladen'], ['Croom'], ['Temple Hills'],
@@ -29,10 +29,10 @@
     ['Fort Meade', 'Ft Meade'], ['Severn'], ['Gambrills'], ['Odenton'], ['Parole'], ['Arnold', 'Amold'],
     ['Cape St Claire', 'Cape Saint Claire'], ['Whitehall Manor'], ['Annapolis'], ['Severna Park'], ['Millersville'],
     ['Arden on the Severn', 'Arden on the Serven'], ['Herald Harbor'], ['Amberfield', 'Amberfeild'],
-    ['Rolling Hills', 'Rollings Hills'], ['Honeysuckle Ridge'], ['Dellwood'], ['Accokeek'], ['Brandywine'],
+    ['Rolling Hills', 'Rollings Hills'], ['Honeysuckle Ridge'], ['Dellwood'], ['Accokeek'], ['Fort Washington', 'Ft Washington'], ['Brandywine'],
     ['Baden', 'Bande'], ['Dellight Actionvillage'], ['Waldorf'],
   ];
-  // (Fort Washington was in both lists: it counts as PRIMARY.)
+  // (Fort Washington was in both lists: it counts as SECONDARY.)
   // -------------------------------------------------------------------------------------------
 
   const COLORS = { PRIMARY: '#1b9e4b', SECONDARY: '#e08a00', OUTSIDE: '#d62828' };
