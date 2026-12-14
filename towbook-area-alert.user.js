@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Towbook Area Alert
 // @namespace    towbook-area-alert
-// @version      1.5
+// @version      1.6
 // @description  On Towbook dispatching: marks every ticket's pickup address as PRIMARY area, SECONDARY area or OUTSIDE, pops up an alert when a new ticket comes in, and alerts on tickets with a $0 balance, so the dispatcher can decide what to do.
 // @match        https://app.towbook.com/*
 // @updateURL    https://two3four.github.io/markup/towbook-area-alert.user.js
@@ -86,7 +86,7 @@
       if (el.children.length > 2 || el.closest('script, style, select, option, textarea, .taa-badge, #taa-panel, #taa-toasts')) continue;
       if (el.querySelector && el.querySelector('div, table, ul, li, tr, td, p')) continue; // smallest boxes only
       if (el.querySelector('.taa-badge') && !el.querySelector(':scope > .taa-badge')) continue; // holds a badge further down
-      const text = [...el.childNodes].filter(n => !(n.classList && n.classList.contains('taa-badge'))).map(n => n.textContent).join(' ').replace(/\s+/g, ' ').trim();
+      const text = [...el.childNodes].filter(n => !(n.classList && (n.classList.contains('taa-badge') || n.classList.contains('taa-ztag')))).map(n => n.textContent).join(' ').replace(/\s+/g, ' ').trim();
       if (text.length < 8 || text.length > 220) continue;
       const res = areaOf(text);
       if (!res && !looksLikeAddress(text)) continue;
@@ -261,9 +261,16 @@
       // the Balance field
       const bal = fieldLi(ul, /^balance( due)?$/i);
       const btx = bal && bal.querySelector(':scope > .text');
-      const isZero = !!btx && money(ownText(btx)) === 0;
-      if (btx && isZero && !btx.dataset.taaZero) { btx.dataset.taaOld = btx.getAttribute('style') || ''; btx.dataset.taaZero = '1'; btx.setAttribute('style', TAG(COLORS.ZERO)); btx.title = '$0 balance (Towbook Area Alert)'; }
-      if (btx && !isZero && btx.dataset.taaZero) { btx.setAttribute('style', btx.dataset.taaOld); delete btx.dataset.taaZero; delete btx.dataset.taaOld; }
+      // Towbook leaves the Balance blank (li.no-value) when nothing is owed, so blank counts as $0 too
+      const braw = btx ? ownText(btx) : null;
+      const isZero = !!btx && (braw === '' || money(braw) === 0);
+      let ztag = btx && btx.querySelector(':scope > .taa-ztag');
+      if (isZero && !ztag) {
+        ztag = document.createElement('span'); ztag.className = 'taa-ztag'; ztag.textContent = '$0';
+        ztag.title = '$0 balance (Towbook Area Alert)'; ztag.setAttribute('style', TAG(COLORS.ZERO) + (braw ? ';margin-left:6px' : ''));
+        btx.append(ztag);
+      }
+      if (!isZero && ztag) ztag.remove();
       if (ticket) { const want = isZero ? `inset 5px 0 0 ${COLORS.ZERO}` : ''; if (ticket.style.boxShadow !== want) ticket.style.boxShadow = want; }
       // which call it is (Towbook's call number from its Modify link)
       const idEl = ticket && ticket.querySelector('[id^="callEditorLink_"]');
