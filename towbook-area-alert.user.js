@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Towbook Area Alert
 // @namespace    towbook-area-alert
-// @version      1.9
+// @version      1.10
 // @description  On Towbook dispatching: marks every ticket's pickup address as PRIMARY area, SECONDARY area or OUTSIDE, pops up an alert when a new ticket comes in, and alerts on tickets with a $0 balance, so the dispatcher can decide what to do.
 // @match        https://app.towbook.com/*
 // @updateURL    https://two3four.github.io/markup/towbook-area-alert.user.js
@@ -33,6 +33,10 @@
   ];
   // (Fort Washington was in both lists: it counts as PRIMARY (confirmed by the user).)
   // -------------------------------------------------------------------------------------------
+
+  // Vehicle makes we don't tow (bikes). A ticket whose vehicle name has one of these gets a red tag and a pop-up.
+  const NO_TOW = ['Kawasaki'];
+  const NO_TOW_RE = new RegExp('\\b(' + NO_TOW.join('|') + ')\\b', 'i');
 
   const COLORS = { PRIMARY: '#1b9e4b', SECONDARY: '#e08a00', OUTSIDE: '#d62828', ZERO: '#7b2cbf' };
   const squash = s => String(s || '').toLowerCase().replace(/\bsaint\b/g, 'st').replace(/\bfort\b/g, 'ft').replace(/[^a-z0-9]+/g, '');
@@ -87,7 +91,7 @@
       if (el.children.length > 2 || el.closest('script, style, select, option, textarea, .taa-badge, #taa-panel, #taa-toasts')) continue;
       if (el.querySelector && el.querySelector('div, table, ul, li, tr, td, p')) continue; // smallest boxes only
       if (el.querySelector('.taa-badge') && !el.querySelector(':scope > .taa-badge')) continue; // holds a badge further down
-      const text = [...el.childNodes].filter(n => !(n.classList && (n.classList.contains('taa-badge') || n.classList.contains('taa-ztag')))).map(n => n.textContent).join(' ').replace(/\s+/g, ' ').trim();
+      const text = [...el.childNodes].filter(n => !(n.classList && (n.classList.contains('taa-badge') || n.classList.contains('taa-ztag') || n.classList.contains('taa-bike')))).map(n => n.textContent).join(' ').replace(/\s+/g, ' ').trim();
       if (text.length < 8 || text.length > 220) continue;
       const res = areaOf(text);
       if (!res && !looksLikeAddress(text)) continue;
@@ -274,11 +278,12 @@
   const fieldText = li => { const t = li && li.querySelector(':scope > .text'); return t ? ownText(t) : ''; };
   const TAG = c => `color:#fff;background:${c};font-weight:700;border-radius:10px;padding:0 8px;display:inline-block;white-space:nowrap`;
   const callSeen = new Set(JSON.parse(sessionStorage.getItem('taa_calls') || '[]'));
+  const bikeSeen = new Set(JSON.parse(sessionStorage.getItem('taa_bikes') || '[]'));
   let firstBoard = callSeen.size === 0; // after a reload in the same tab the calls seen before are remembered, so new ones still pop up
   const firstSight = new Map();          // call → when it first showed up (to wait for its address)
   function scanBoard() {
     document.querySelectorAll('.taa-badge').forEach(b => b.remove()); // labels from the general mode (e.g. on Destination)
-    const fresh = [], zeroNow = [];
+    const fresh = [], zeroNow = [], bikesNow = [];
     for (const ul of document.querySelectorAll('ul.details1')) {
       const ticket = ul.closest('.content') || ul.parentElement;
       const pick = fieldLi(ul, PICKUP_RE);
@@ -312,7 +317,7 @@
       // which call it is (Towbook's call number from its Modify link)
       const idEl = ticket && ticket.querySelector('[id^="callEditorLink_"]');
       const id = idEl ? idEl.id.replace('callEditorLink_', '') : addr;
-      const vehicle = ticket ? ((ticket.querySelector('.big-text') || {}).textContent || '').replace(/\s+/g, ' ').trim() : '';
+      const vehicle = ticket && ticket.querySelector('.big-text') ? ownText(ticket.querySelector('.big-text')) : '';
       const info = { id, res, text: [vehicle, addr].filter(Boolean).join(' · ') };
       // calls already on the board when the page opens: no pop-up. A new call: pop-up once its pickup address is filled in
       // (Towbook often draws the ticket first and fills the address a moment later).
@@ -322,6 +327,13 @@
         else if (addr) { callSeen.add(id); fresh.push(info); }
         else if (Date.now() - firstSight.get(id) > 20000) { callSeen.add(id); fresh.push({ ...info, unknown: true, text: info.text || 'Call ' + id }); }
       }
+      // a bike (Kawasaki…): red tag next to the vehicle name, pop-up once per call (also for ones already on the board)
+      const vEl = ticket && ticket.querySelector('.big-text');
+      const bike = vehicle.match(NO_TOW_RE);
+      let btag = vEl && vEl.querySelector(':scope > .taa-bike');
+      if (bike && vEl && !btag) { btag = document.createElement('span'); btag.className = 'taa-bike'; btag.textContent = "🏍 BIKE – we don't tow"; btag.title = bike[1] + ' is a bike (Towbook Area Alert)'; btag.setAttribute('style', TAG(COLORS.OUTSIDE) + ';margin-left:8px;font-size:12px;vertical-align:middle'); vEl.append(btag); }
+      if (!bike && btag) btag.remove();
+      if (bike && id && !bikeSeen.has(id)) { bikeSeen.add(id); bikesNow.push(info.text || vehicle); }
       if (isZero && !zeroSeen.has('call:' + id)) { zeroSeen.add('call:' + id); zeroNow.push(info.text || 'Call ' + id); }
     }
     if (fresh.length > 4) { // many at once (e.g. a filter or tab changed): one combined pop-up
@@ -329,6 +341,8 @@
       alertZeroLike(`New tickets · ${fresh.length} at once`, fresh.map(f => (f.unknown ? 'Area unknown' : f.res ? `${f.res.area === 'PRIMARY' ? 'Primary' : 'Secondary'} · ${f.res.town}` : 'Outside') + ' — ' + f.text));
     } else fresh.forEach(alertNew);
     if (zeroNow.length) alertZero(zeroNow, firstBoard);
+    if (bikesNow.length) { COLORS.MANY = COLORS.OUTSIDE; alertZeroLike(bikesNow.length > 1 ? `🏍 ${bikesNow.length} bike tickets – we don't tow bikes` : "🏍 Bike ticket – we don't tow bikes", bikesNow); }
+    sessionStorage.setItem('taa_bikes', JSON.stringify([...bikeSeen].slice(-500)));
     sessionStorage.setItem('taa_calls', JSON.stringify([...callSeen].slice(-1000)));
     sessionStorage.setItem('taa_zero_seen', JSON.stringify([...zeroSeen].slice(-500)));
     firstBoard = false;
