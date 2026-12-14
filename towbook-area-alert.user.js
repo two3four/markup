@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Towbook Area Alert
 // @namespace    towbook-area-alert
-// @version      1.7
+// @version      1.8
 // @description  On Towbook dispatching: marks every ticket's pickup address as PRIMARY area, SECONDARY area or OUTSIDE, pops up an alert when a new ticket comes in, and alerts on tickets with a $0 balance, so the dispatcher can decide what to do.
 // @match        https://app.towbook.com/*
 // @updateURL    https://two3four.github.io/markup/towbook-area-alert.user.js
@@ -23,7 +23,6 @@
     ['District Heights', 'District Height'], ['Dunkirk'], ['Bladensburg', 'Bladen'], ['Croom'], ['Temple Hills'],
     ['Oxon Hill', 'Oxon Hills'], ['Rosaryville'], ['Cheltenham'], ['Marlton'], ['Patuxent Research Refuge'],
     ['Greenbelt', 'Green Belt'], ['Forestville'], ['Morningside', 'Morning Side'], ['Hillcrest Heights'],
-    ['Washington DC', 'District of Columbia', 'District of Colombia'],
   ];
   const SECONDARY = [
     ['Fort Meade', 'Ft Meade'], ['Severn'], ['Gambrills'], ['Odenton'], ['Parole'], ['Arnold', 'Amold'],
@@ -48,6 +47,9 @@
   // Which area is this address in? Uses the town nearest the end (the street comes before the town:
   // "12 Laurel Ln, Annapolis, MD" is Annapolis, not Laurel).
   function areaOf(text) {
+    // the state is DC (Washington, DC): always outside, whatever the town or street name says
+    const states = String(text).match(/\b(MD|DC|VA|D\.C\.?|Maryland|Virginia|District of Colu?o?mbia)\b/gi);
+    if (states && /^(dc|d\.c\.?|district of)/i.test(states[states.length - 1])) return null;
     const parts = String(text).split(',').map(s => s.trim()).filter(Boolean);
     // 1) the part just before the state / ZIP, e.g. "Annapolis" in "12 Laurel Ln, Annapolis, MD 21401"
     for (let i = parts.length - 1; i >= 0; i--) {
@@ -61,7 +63,6 @@
     const s = squash(text); let best = null, at = -1;
     for (const t of TOWNS) { const i = s.lastIndexOf(t.key); if (i > at) { at = i; best = t; } }
     if (best) return best;
-    if (/\bD\.?C\.?\b/.test(text) && /washington/i.test(text) && !/f(or)?t\.?\s*washington/i.test(text)) return { area: 'PRIMARY', town: 'Washington DC' };
     return null;
   }
   // a pickup address: has a number and a state or a ZIP code
