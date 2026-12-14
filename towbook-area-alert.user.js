@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Towbook Area Alert
 // @namespace    towbook-area-alert
-// @version      1.4
+// @version      1.5
 // @description  On Towbook dispatching: marks every ticket's pickup address as PRIMARY area, SECONDARY area or OUTSIDE, pops up an alert when a new ticket comes in, and alerts on tickets with a $0 balance, so the dispatcher can decide what to do.
 // @match        https://app.towbook.com/*
 // @updateURL    https://two3four.github.io/markup/towbook-area-alert.user.js
@@ -16,7 +16,7 @@
   // ---------- AREAS (edit here; spelling, spaces, dashes and capitals don't matter) ----------
   // Each line: the town as written in the list, then other spellings that mean the same place.
   const PRIMARY = [
-    ['Bowie'], ['Chesapeake Beach'], ['Clinton'], ['College Park'], ['Crofton'], ['Crownsville'],
+    ['Bowie'], ['Beltsville'], ['Chesapeake Beach'], ['Clinton'], ['College Park'], ['Crofton'], ['Crownsville'],
     ['Davidsonville'], ['Deale'], ['Edgewater'], ['Fort Washington', 'Ft Washington'], ['Greater Landover', 'Landover'],
     ['Hyattsville'], ['Laurel'], ['Mayo'], ['Owings'], ['Shady Side', 'Shadyside'],
     ['Suitland-Silver Hill', 'Suitland', 'Silver Hill', 'Suitlandsilver Hills'], ['Upper Marlboro'],
