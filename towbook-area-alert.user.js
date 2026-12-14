@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Towbook Area Alert
 // @namespace    towbook-area-alert
-// @version      1.2
-// @description  On Towbook dispatching: marks every ticket's pickup address as PRIMARY area, SECONDARY area or OUTSIDE, and pops up an alert when a new ticket comes in, so the dispatcher can decide what to do.
+// @version      1.3
+// @description  On Towbook dispatching: marks every ticket's pickup address as PRIMARY area, SECONDARY area or OUTSIDE, pops up an alert when a new ticket comes in, and alerts on tickets with a $0 balance, so the dispatcher can decide what to do.
 // @match        https://app.towbook.com/*
 // @updateURL    https://two3four.github.io/markup/towbook-area-alert.user.js
 // @downloadURL  https://two3four.github.io/markup/towbook-area-alert.user.js
@@ -35,7 +35,7 @@
   // (Fort Washington was in both lists: it counts as PRIMARY (confirmed by the user).)
   // -------------------------------------------------------------------------------------------
 
-  const COLORS = { PRIMARY: '#1b9e4b', SECONDARY: '#e08a00', OUTSIDE: '#d62828' };
+  const COLORS = { PRIMARY: '#1b9e4b', SECONDARY: '#e08a00', OUTSIDE: '#d62828', ZERO: '#7b2cbf' };
   const squash = s => String(s || '').toLowerCase().replace(/\bsaint\b/g, 'st').replace(/\bfort\b/g, 'ft').replace(/[^a-z0-9]+/g, '');
   const TOWNS = [];
   for (const [area, list] of [['PRIMARY', PRIMARY], ['SECONDARY', SECONDARY]])
@@ -122,7 +122,7 @@
     if (localStorage.getItem('taa_sound') === '0') return;
     try {
       const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const tones = area === 'PRIMARY' ? [880, 1175] : area === 'SECONDARY' ? [660, 660] : [330, 262];
+      const tones = area === 'PRIMARY' ? [880, 1175] : area === 'SECONDARY' ? [660, 660] : area === 'ZERO' ? [523, 784, 523] : [330, 262];
       tones.forEach((f, i) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f; o.connect(g); g.connect(ctx.destination); g.gain.setValueAtTime(0.2, ctx.currentTime + i * 0.22); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.22 + 0.2); o.start(ctx.currentTime + i * 0.22); o.stop(ctx.currentTime + i * 0.22 + 0.21); });
     } catch (e) {}
   }
@@ -146,7 +146,7 @@
     const p = document.createElement('div'); p.id = 'taa-panel';
     p.style.cssText = 'position:fixed;bottom:12px;left:12px;z-index:2147483646;background:#fff;border:1px solid #ccc;border-radius:8px;padding:6px 10px;font:12px Segoe UI,Arial,sans-serif;box-shadow:0 2px 10px #0003;display:flex;gap:8px;align-items:center';
     const dot = (c, t) => `<span style="display:inline-flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:50%;background:${c}"></span>${t}</span>`;
-    p.innerHTML = `<b>Areas</b>${dot(COLORS.PRIMARY, 'Primary')}${dot(COLORS.SECONDARY, 'Secondary')}${dot(COLORS.OUTSIDE, 'Outside')}<button id="taa-sound" style="font:12px Segoe UI;padding:1px 6px;cursor:pointer"></button>`;
+    p.innerHTML = `<b>Areas</b>${dot(COLORS.PRIMARY, 'Primary')}${dot(COLORS.SECONDARY, 'Secondary')}${dot(COLORS.OUTSIDE, 'Outside')}${dot(COLORS.ZERO, '$0 balance')}<button id="taa-sound" style="font:12px Segoe UI;padding:1px 6px;cursor:pointer"></button>`;
     document.body.append(p);
     const b = p.querySelector('#taa-sound');
     const show = () => { b.textContent = localStorage.getItem('taa_sound') === '0' ? '🔇 Sound off' : '🔔 Sound on'; };
@@ -154,7 +154,83 @@
     show();
   }
 
-  function tick() { if (!document.body) return; panel(); scan(); }
+  // ---------- tickets with a $0 balance ----------
+  // Finds the balance as a "Balance" column, a "Balance" label with the amount beside/under it, or "Balance: $0.00".
+  const zeroSeen = new Set(JSON.parse(sessionStorage.getItem('taa_zero_seen') || '[]'));
+  let firstZero = true;
+  const BAL_RE = /^balance( due)?\s*:?$/i;
+  const money = t => { const s = String(t || '').replace(/[\s$,()]/g, '').replace(/^-/, ''); return /^\d+(\.\d+)?$/.test(s) ? parseFloat(s) : null; };
+  const ownText = el => [...el.childNodes].filter(n => !(n.classList && n.classList.contains('taa-badge'))).map(n => n.textContent).join(' ').replace(/\s+/g, ' ').trim();
+  const ticketOf = el => el.closest('tr, li, [class*="ticket" i], [class*="call" i], [class*="job" i], [class*="card" i]') || (el.parentElement && el.parentElement.parentElement) || el;
+  function ticketText(t) { // the ticket's text, its pieces separated by " · "
+    const c = t.cloneNode(true); c.querySelectorAll('.taa-badge').forEach(b => b.remove());
+    const parts = []; const tw = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) { const s = n.textContent.replace(/\s+/g, ' ').trim(); if (s) parts.push(s); }
+    return parts.join(' · ').slice(0, 200);
+  }
+  function scanBalances() {
+    const spots = [];
+    const add = (el, ticket) => { if (!spots.some(s => s.el === el)) spots.push({ el, ticket }); };
+    // 1) a "Balance" column in a table
+    for (const table of document.querySelectorAll('table')) {
+      let head = null, col = -1;
+      for (const tr of table.querySelectorAll('tr')) { const i = [...tr.children].findIndex(c => BAL_RE.test(ownText(c))); if (i >= 0) { head = tr; col = i; break; } }
+      if (col < 0) continue;
+      for (const tr of table.querySelectorAll('tr')) { if (tr === head) continue; const c = tr.children[col]; if (c && money(ownText(c)) === 0) add(c, tr); }
+    }
+    // 2) a "Balance" label with the amount beside or under it, or "Balance: $0.00" in one piece
+    for (const el of document.body.querySelectorAll('*')) {
+      if (el.children.length > 2 || el.closest('script, style, .taa-badge, #taa-panel, #taa-toasts, thead, th')) continue;
+      const t = ownText(el); if (!t || t.length > 60) continue;
+      let valEl = null;
+      if (BAL_RE.test(t)) {
+        levels: for (let p = el, up = 0; p && up < 2; p = p.parentElement, up++)
+          for (let n = p.nextElementSibling; n; n = n.nextElementSibling) { const v = ownText(n) || n.textContent.trim(); if (v) { if (money(v) === 0) valEl = n; break levels; } }
+      } else {
+        const m = t.match(/^balance( due)?\s*:?\s*(-?\$?\s*[\d,]+(\.\d+)?)$/i);
+        if (m && money(m[2]) === 0) valEl = el;
+      }
+      if (!valEl) continue;
+      const cell = valEl.closest('td'); if (cell && spots.some(s => s.el === cell)) continue;
+      add(valEl, ticketOf(valEl));
+    }
+    // mark them; take the mark off tickets whose balance is no longer $0
+    const keep = new Set();
+    for (const s of spots) {
+      const inside = /^(TD|TH|LI|DIV|P|DD|DT)$/.test(s.el.tagName);
+      let b = inside ? s.el.querySelector(':scope > .taa-zero') : (s.el.nextElementSibling && s.el.nextElementSibling.classList.contains('taa-zero') ? s.el.nextElementSibling : null);
+      if (!b) {
+        b = document.createElement('span'); b.className = 'taa-badge taa-zero'; b.textContent = '$0 BALANCE'; b.title = 'Towbook Area Alert: this ticket has a $0 balance';
+        b.style.cssText = `display:inline-block;margin:2px 0 2px 6px;padding:1px 7px;border-radius:10px;font:700 11px/16px Segoe UI,Arial,sans-serif;color:#fff;background:${COLORS.ZERO};white-space:nowrap;vertical-align:middle`;
+        if (inside) s.el.append(b); else s.el.after(b);
+      }
+      keep.add(b);
+      if (s.ticket && s.ticket !== document.body && s.ticket.style.boxShadow !== `inset 5px 0 0 ${COLORS.ZERO}`) { s.ticket.style.boxShadow = `inset 5px 0 0 ${COLORS.ZERO}`; s.ticket.dataset.taaZero = '1'; }
+    }
+    document.querySelectorAll('.taa-zero').forEach(b => { if (!keep.has(b)) b.remove(); });
+    document.querySelectorAll('[data-taa-zero]').forEach(t => { if (!spots.some(s => s.ticket === t)) { t.style.boxShadow = ''; delete t.dataset.taaZero; } });
+    // alert: all of them when the page opens, then each new one
+    const fresh = [];
+    for (const s of spots) { const sig = ticketText(s.ticket || s.el); if (!zeroSeen.has(sig)) { zeroSeen.add(sig); fresh.push(sig); } }
+    if (fresh.length) alertZero(fresh, firstZero);
+    sessionStorage.setItem('taa_zero_seen', JSON.stringify([...zeroSeen].slice(-500)));
+    firstZero = false;
+  }
+  function alertZero(list, summary) {
+    const t = document.createElement('div');
+    t.style.cssText = `background:#fff;border-left:8px solid ${COLORS.ZERO};border-radius:8px;box-shadow:0 6px 24px #0005;padding:10px 12px;font:13px/1.4 Segoe UI,Arial,sans-serif;color:#222;cursor:pointer`;
+    const h = document.createElement('div'); h.style.cssText = `font-weight:800;color:${COLORS.ZERO};font-size:14px`;
+    h.textContent = summary && list.length > 1 ? `💲 ${list.length} tickets have a $0 balance` : '💲 Ticket with a $0 balance';
+    t.append(h);
+    for (const x of list.slice(0, 5)) { const p = document.createElement('div'); p.style.cssText = 'margin-top:3px;border-top:1px solid #eee;padding-top:3px'; p.textContent = x.slice(0, 160); t.append(p); }
+    if (list.length > 5) { const m = document.createElement('div'); m.textContent = `…and ${list.length - 5} more (marked in purple)`; t.append(m); }
+    const s = document.createElement('div'); s.style.cssText = 'color:#777;font-size:11px;margin-top:4px'; s.textContent = 'Click to close';
+    t.append(s); t.onclick = () => t.remove();
+    box().append(t); // stays until closed
+    beep('ZERO');
+  }
+
+  function tick() { if (!document.body) return; panel(); scan(); scanBalances(); }
   tick();
   new MutationObserver(() => { clearTimeout(tick._t); tick._t = setTimeout(tick, 400); }).observe(document.body, { childList: true, subtree: true, characterData: true });
   setInterval(tick, 3000);
