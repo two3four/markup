@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Towbook Area Alert
 // @namespace    towbook-area-alert
-// @version      1.3
+// @version      1.4
 // @description  On Towbook dispatching: marks every ticket's pickup address as PRIMARY area, SECONDARY area or OUTSIDE, pops up an alert when a new ticket comes in, and alerts on tickets with a $0 balance, so the dispatcher can decide what to do.
 // @match        https://app.towbook.com/*
 // @updateURL    https://two3four.github.io/markup/towbook-area-alert.user.js
@@ -230,7 +230,62 @@
     beep('ZERO');
   }
 
-  function tick() { if (!document.body) return; panel(); scan(); scanBalances(); }
+  // ---------- Towbook's dispatch board ----------
+  // A ticket:  .content > .content-top > ul.details1 > li (div.title "Tow Source" + div.text "10805 TYRONE DR, UPPER MARLBORO MD 20772") …
+  // The area goes in as one more field ("Area") right after Tow Source; a $0 Balance field turns purple.
+  const PICKUP_RE = /^(tow source|pickup|pick up|pickup location|tow from)$/i;
+  const fieldLi = (ul, re) => [...ul.children].find(li => li.tagName === 'LI' && !li.classList.contains('taa-area') && re.test(((li.querySelector(':scope > .title') || {}).textContent || '').trim()));
+  const fieldText = li => { const t = li && li.querySelector(':scope > .text'); return t ? ownText(t) : ''; };
+  const TAG = c => `color:#fff;background:${c};font-weight:700;border-radius:10px;padding:0 8px;display:inline-block;white-space:nowrap`;
+  const callSeen = new Set(JSON.parse(sessionStorage.getItem('taa_calls') || '[]'));
+  let firstBoard = true;
+  function scanBoard() {
+    document.querySelectorAll('.taa-badge').forEach(b => b.remove()); // labels from the general mode (e.g. on Destination)
+    const fresh = [], zeroNow = [];
+    for (const ul of document.querySelectorAll('ul.details1')) {
+      const ticket = ul.closest('.content') || ul.parentElement;
+      const pick = fieldLi(ul, PICKUP_RE);
+      const addr = fieldText(pick);
+      const res = addr ? areaOf(addr) : null;
+      const area = res ? res.area : (addr ? 'OUTSIDE' : '');
+      // the Area field
+      let li = ul.querySelector(':scope > li.taa-area');
+      if (pick && area) {
+        const label = res ? `${area === 'PRIMARY' ? 'Primary' : 'Secondary'} · ${res.town}` : 'Outside area';
+        if (!li) { li = document.createElement('li'); li.className = 'col-narrow taa-area'; li.innerHTML = '<div class="title" title="Area">Area</div><div class="text"></div>'; }
+        if (li.previousElementSibling !== pick) pick.after(li);
+        const tx = li.querySelector('.text');
+        if (tx.textContent !== label) { tx.textContent = label; tx.title = label + ' (Towbook Area Alert)'; }
+        if (tx.getAttribute('style') !== TAG(COLORS[area])) tx.setAttribute('style', TAG(COLORS[area]));
+      } else if (li) li.remove();
+      // the Balance field
+      const bal = fieldLi(ul, /^balance( due)?$/i);
+      const btx = bal && bal.querySelector(':scope > .text');
+      const isZero = !!btx && money(ownText(btx)) === 0;
+      if (btx && isZero && !btx.dataset.taaZero) { btx.dataset.taaOld = btx.getAttribute('style') || ''; btx.dataset.taaZero = '1'; btx.setAttribute('style', TAG(COLORS.ZERO)); btx.title = '$0 balance (Towbook Area Alert)'; }
+      if (btx && !isZero && btx.dataset.taaZero) { btx.setAttribute('style', btx.dataset.taaOld); delete btx.dataset.taaZero; delete btx.dataset.taaOld; }
+      if (ticket) { const want = isZero ? `inset 5px 0 0 ${COLORS.ZERO}` : ''; if (ticket.style.boxShadow !== want) ticket.style.boxShadow = want; }
+      // which call it is (Towbook's call number from its Modify link)
+      const idEl = ticket && ticket.querySelector('[id^="callEditorLink_"]');
+      const id = idEl ? idEl.id.replace('callEditorLink_', '') : addr;
+      const vehicle = ticket ? ((ticket.querySelector('.big-text') || {}).textContent || '').replace(/\s+/g, ' ').trim() : '';
+      const info = { id, res, text: [vehicle, addr].filter(Boolean).join(' · ') };
+      if (id && !callSeen.has(id)) { callSeen.add(id); if (!firstBoard && addr) fresh.push(info); }
+      if (isZero && !zeroSeen.has('call:' + id)) { zeroSeen.add('call:' + id); zeroNow.push(info.text || 'Call ' + id); }
+    }
+    fresh.forEach(alertNew);
+    if (zeroNow.length) alertZero(zeroNow, firstBoard);
+    sessionStorage.setItem('taa_calls', JSON.stringify([...callSeen].slice(-1000)));
+    sessionStorage.setItem('taa_zero_seen', JSON.stringify([...zeroSeen].slice(-500)));
+    firstBoard = false;
+  }
+
+  function tick() {
+    if (!document.body) return;
+    panel();
+    if (document.querySelector('ul.details1')) scanBoard(); // the dispatch board
+    else { scan(); scanBalances(); }                        // any other page: general mode
+  }
   tick();
   new MutationObserver(() => { clearTimeout(tick._t); tick._t = setTimeout(tick, 400); }).observe(document.body, { childList: true, subtree: true, characterData: true });
   setInterval(tick, 3000);
