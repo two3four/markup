@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Towbook Area Alert
 // @namespace    towbook-area-alert
-// @version      1.6
+// @version      1.7
 // @description  On Towbook dispatching: marks every ticket's pickup address as PRIMARY area, SECONDARY area or OUTSIDE, pops up an alert when a new ticket comes in, and alerts on tickets with a $0 balance, so the dispatcher can decide what to do.
 // @match        https://app.towbook.com/*
 // @updateURL    https://two3four.github.io/markup/towbook-area-alert.user.js
@@ -146,12 +146,13 @@
     const p = document.createElement('div'); p.id = 'taa-panel';
     p.style.cssText = 'position:fixed;bottom:12px;left:12px;z-index:2147483646;background:#fff;border:1px solid #ccc;border-radius:8px;padding:6px 10px;font:12px Segoe UI,Arial,sans-serif;box-shadow:0 2px 10px #0003;display:flex;gap:8px;align-items:center';
     const dot = (c, t) => `<span style="display:inline-flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:50%;background:${c}"></span>${t}</span>`;
-    p.innerHTML = `<b>Areas</b>${dot(COLORS.PRIMARY, 'Primary')}${dot(COLORS.SECONDARY, 'Secondary')}${dot(COLORS.OUTSIDE, 'Outside')}${dot(COLORS.ZERO, '$0 balance')}<button id="taa-sound" style="font:12px Segoe UI;padding:1px 6px;cursor:pointer"></button>`;
+    p.innerHTML = `<b>Areas</b>${dot(COLORS.PRIMARY, 'Primary')}${dot(COLORS.SECONDARY, 'Secondary')}${dot(COLORS.OUTSIDE, 'Outside')}${dot(COLORS.ZERO, '$0 balance')}<button id="taa-sound" style="font:12px Segoe UI;padding:1px 6px;cursor:pointer"></button><button id="taa-test" style="font:12px Segoe UI;padding:1px 6px;cursor:pointer" title="Shows a sample pop-up and plays the sound">Test pop-up</button>`;
     document.body.append(p);
     const b = p.querySelector('#taa-sound');
     const show = () => { b.textContent = localStorage.getItem('taa_sound') === '0' ? '🔇 Sound off' : '🔔 Sound on'; };
     b.onclick = () => { localStorage.setItem('taa_sound', localStorage.getItem('taa_sound') === '0' ? '1' : '0'); show(); };
     show();
+    p.querySelector('#taa-test').onclick = () => alertNew({ res: { area: 'PRIMARY', town: 'Bowie' }, text: 'Test pop-up: this is how a new ticket alert looks' });
   }
 
   // ---------- tickets with a $0 balance ----------
@@ -277,7 +278,12 @@
       const id = idEl ? idEl.id.replace('callEditorLink_', '') : addr;
       const vehicle = ticket ? ((ticket.querySelector('.big-text') || {}).textContent || '').replace(/\s+/g, ' ').trim() : '';
       const info = { id, res, text: [vehicle, addr].filter(Boolean).join(' · ') };
-      if (id && !callSeen.has(id)) { callSeen.add(id); if (!firstBoard && addr) fresh.push(info); }
+      // calls already on the board when the page opens: no pop-up. A new call: pop-up once its pickup address is filled in
+      // (Towbook often draws the ticket first and fills the address a moment later).
+      if (id && !callSeen.has(id)) {
+        if (firstBoard) callSeen.add(id);
+        else if (addr) { callSeen.add(id); fresh.push(info); }
+      }
       if (isZero && !zeroSeen.has('call:' + id)) { zeroSeen.add('call:' + id); zeroNow.push(info.text || 'Call ' + id); }
     }
     fresh.forEach(alertNew);
